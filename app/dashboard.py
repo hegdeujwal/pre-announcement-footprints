@@ -31,6 +31,8 @@ SCREENS = {
                        "The triage queue — what fired, and why"),
     "Ticker detail": (screens.ticker_detail,
                       "One alert in full, with the evidence behind it"),
+    "Results in plain words": (screens.results_plain,
+                               "What the project found, for any reader"),
     "Evaluation": (screens.evaluation,
                    "How well the detectors actually do, and against what"),
     "Live monitor log": (screens.monitor_log,

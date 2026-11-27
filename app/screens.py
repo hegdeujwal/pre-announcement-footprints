@@ -14,6 +14,7 @@ assuming them.
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -175,29 +176,6 @@ def _queue_stats(view: pd.DataFrame, all_rows: pd.DataFrame) -> None:
                       "empty figure is reported rather than a flattering one."))
 
 
-def _volume_trend(df: pd.DataFrame) -> None:
-    """Alert volume over time — named in the triage literature as a core metric.
-
-    It is the fastest way to see the thing a count cannot show: whether today
-    is unusual, and whether a step in the series is the market or a change we
-    made. This log has one such step by construction — coverage widened from
-    400 tickers to 1,500 on 2026-09-07, when the scheduled job went live — and
-    a reader who cannot see it would mistake it for a signal. That is a fixed
-    historical fact about the series, not a figure that drifts.
-    """
-    if df.empty:
-        return
-    if "episode_start" in df:
-        df = df[df["episode_start"]]
-    day = pd.to_datetime(df["ts_utc"], unit="s", utc=True).dt.floor("D")
-    counts = day.value_counts().sort_index()
-    if len(counts) < 2:
-        return
-    fig = go.Figure(go.Bar(x=counts.index, y=counts.to_numpy(),
-                           marker_color=ui.SERIES))
-    st.plotly_chart(ui.chart(fig, 120, "alerts"), width="stretch")
-
-
 def alerts_today() -> None:
     df = data.alerts_with_outcomes()
     if df.empty:
@@ -354,18 +332,6 @@ def alerts_today() -> None:
         f"({ui.pct(cov['benchmark_relative_pct'], 0)}); the rest were scored "
         "on bars past the benchmark's own newest bar, and show the raw return "
         "instead. Neither gap is filled with a fabricated value.")
-
-    with st.expander("Alert volume over time — is today unusual?"):
-        _volume_trend(df)
-        st.caption("New flags per day, repeats excluded. One step in this "
-                   "series is ours, not the market's: coverage widened from 400 "
-                   "tickers to the full 1,500 on 2026-09-07, so flags per day "
-                   "rises there by construction. A second, from 2026-09-25, is "
-                   "the learned policy joining the two rules, and a third, "
-                   "from 2026-10-23, FootprintNet joining them."
-                   + " Recorded data incidents — bad bars, not a busy "
-                   "market: " + "; ".join(i["label"] for i in data.incidents())
-                   + ".")
 
 
 def _alert_detail(r: pd.Series) -> None:
@@ -1024,7 +990,6 @@ def evaluation() -> None:
     _same_hour()
 
     _event_study()
-    _item_lift(table, variant)
 
     ui.section("Calibration",
                "When a detector says 70%, is it right about 70% of the time? A "
@@ -1148,9 +1113,7 @@ def _event_study() -> None:
         f"{n['scheduled']:,} scheduled; controls: {n['unscheduled control']:,} "
         f"and {n['scheduled control']:,} — fewer, because a control window "
         f"holding another event of the same stock is dropped.")
-    with st.expander("Median volume z-score and price move, same layout"):
-        st.plotly_chart(facet("volume_z_median", "median volume z-score (sd)",
-                              1, "+.2f"), width="stretch")
+    with st.expander("Does the price move too? Same layout"):
         st.plotly_chart(facet("abs_rel_ret_median_pct",
                               "median |1-bar move vs SPY| (%)", 1, ".2f"),
                         width="stretch")
@@ -1158,80 +1121,6 @@ def _event_study() -> None:
                    "ways and a signed average cancels to nothing. It barely "
                    "separates from the control before t₀ and jumps at it: the "
                    "footprint before an announcement is in volume, not price.")
-
-
-def _item_lift(table: pd.DataFrame, variant: str) -> None:
-    """Lift by 8-K item type, beside the random-noise range on the same type.
-
-    The item codes are the answer key's free labels (frozen decision): this
-    asks which kinds of event leave a footprint. Types with few events are
-    left off rather than drawn — a lift on two events is noise with a decimal
-    point — and the hit count is printed beside every dot.
-    """
-    items = table[(table["t0_variant"] == variant)
-                  & table["slice"].str.startswith("item ")]
-    if items.empty or "n_positive" not in items:
-        return
-    floor = int(data.config()["dashboard"]["item_min_events"])
-    detectors = [d for d in ("cusum", "volume_zscore", "rl_policy[s43]",
-                             "gradient_boosting") if d in set(items["baseline"])]
-    if not detectors:
-        return
-    ui.section("Which kinds of event leave a footprint",
-               f"Lift by 8-K item type, for item types with at least {floor} "
-               f"events. The grey bar is the range pure random noise reaches "
-               f"on the same type: a dot inside it is no finding.")
-    who = st.selectbox("Detector", detectors, key="item_detector")
-    d = items[items["baseline"] == who]
-    d = d[d["n_positive"] >= floor].copy()
-    if d.empty:
-        st.caption("No item type has enough events in this table.")
-        return
-    noise = items[items["baseline"].str.startswith("random_noise")]
-    rng = noise.groupby("slice")["lift"].agg(["min", "max"])
-    d = d.join(rng, on="slice").sort_values("lift")
-    d["hits"] = (d["precision"] * d["n_alerts"]).round().astype(int)
-    codes = {str(c) for c in data.config()["items"]["scheduled"]}
-    d["code"] = d["slice"].str.replace("item ", "", regex=False)
-    d["kind"] = d["code"].map(lambda c: "scheduled" if c in codes else "unscheduled")
-    names = {str(k): v for k, v in
-             (data.config()["items"].get("names") or {}).items()}
-    label = (d["code"] + " " + d["code"].map(lambda c: names.get(c, ""))
-             + " · " + d["n_positive"].map(lambda n: f"{n:,} events"))
-
-    fig = go.Figure()
-    fig.add_trace(go.Bar(
-        y=label, x=d["max"] - d["min"], base=d["min"], orientation="h",
-        marker_color=ui.DIM, name="random noise range",
-        hovertemplate="noise %{base:.2f}–%{x:.2f}<extra></extra>"))
-    for kind, colour, sym in (("unscheduled", ui.SERIES, "circle"),
-                              ("scheduled", ui.SCHED, "diamond")):
-        k = d[d["kind"] == kind]
-        if k.empty:
-            continue
-        fig.add_trace(go.Scatter(
-            y=label[k.index], x=k["lift"], mode="markers+text",
-            name=f"{who} — {kind}",
-            marker=dict(color=colour, size=11, symbol=sym),
-            text=k.apply(lambda r: f"{r['lift']:.1f}× · {r['hits']} hits", axis=1),
-            textposition="middle right", textfont=dict(size=11),
-            hovertemplate="%{x:.2f}× the floor<extra></extra>"))
-    fig.add_vline(x=1, line_dash="dot", line_color=ui.CONTROL, line_width=1)
-    fig = ui.chart(fig, 110 + 34 * len(d), "", legend=True)
-    fig.update_layout(hovermode="closest", barmode="overlay",
-                      margin=dict(t=24, b=80, l=6, r=90), legend=dict(orientation="h", yanchor="top", y=-0.3, x=0))
-    # Room on the right for the label beside the largest dot.
-    fig.update_xaxes(title=dict(text="lift vs the do-nothing floor (×)",
-                                font=dict(size=11)),
-                     range=[0, float(max(d["lift"].max(), d["max"].max())) * 1.3])
-    st.plotly_chart(fig, width="stretch")
-    st.caption(
-        "One event can carry several item codes, so the types overlap and do "
-        "not add up to the slices above. Item 2.02 is results — scheduled, "
-        "dated weeks ahead — and is marked apart. The hit count is how many "
-        "budgeted alerts landed before an event of that type: a lift built on "
-        "a dozen hits moves a lot with one more or one fewer. The dotted line "
-        "is 1× — no better than raising nothing.")
 
 
 def _rate_bars(r: pd.DataFrame, order: list, xlab: str) -> go.Figure:
@@ -1267,7 +1156,7 @@ def _rate_bars(r: pd.DataFrame, order: list, xlab: str) -> go.Figure:
 
 def _live_charts(df: pd.DataFrame, hours: int) -> None:
     """Three live charts an analyst can act on, each split and each honest
-    about its size: does a stronger alert pay off, is the rate holding up week
+    about its size: which detector's alerts came true, is the rate holding up week
     to week, and how much warning did a hit give.
 
     All three count NEW flags with a closed, graded window, outside every
@@ -1283,28 +1172,12 @@ def _live_charts(df: pd.DataFrame, hours: int) -> None:
         f"carries a {level:.0%} interval (Wilson): the honest width of a rate "
         f"measured on this many alerts.")
 
-    strength = df.apply(lambda r: ui.strength(r["score"], r["threshold"],
-                                              r["detector"])[1], axis=1)
-    by_band = data.rates_by(df, strength)
-    if by_band.empty:
-        ui.note("No graded new flags yet, so there is no rate to draw.")
-        return
-    order = ["Marginal", "Elevated", "Strong", "Extreme", "Policy flag",
-             "Model flag"]
-    order = [o for o in order if o in set(by_band["group"])]
     left, right = st.columns(2)
     with left:
-        st.markdown("**Does a stronger alert pay off?**")
-        st.plotly_chart(_rate_bars(by_band, order, "strength band"),
-                        width="stretch")
-        n = by_band[by_band["kind"] == "unscheduled"].set_index("group")["n"]
-        st.caption(
-            "Hit rate by the strength band shown in the queue. "
-            + ", ".join(f"{g} {int(n[g]):,}" for g in order if g in n)
-            + " new flags. Where the intervals overlap, the bands do not "
-            "separate on this much data — a stronger alert is not yet shown to "
-            "be a better one, and the queue's order is a reading order, not a "
-            "probability.")
+        st.markdown("**Which detector's alerts came true most often?**")
+        if not _live_by_detector(df):
+            ui.note("No graded new flags yet, so there is no rate to draw.")
+            return
 
     week = pd.to_datetime(df["ts_utc"], unit="s", utc=True).dt.tz_localize(None) \
         .dt.to_period("W-SUN").dt.start_time
@@ -1594,3 +1467,303 @@ def monitor_log() -> None:
         "\"did a filing follow within two days\" is a question about elapsed "
         "time, but \"how much warning was there\" is only meaningful in hours "
         "the market was open.")
+
+
+# --------------------------------------------------------------------------
+# Results in plain words — the findings for a reader with no statistics
+# --------------------------------------------------------------------------
+_SLICE_WORDS = {
+    "scheduled": "Results announcements (scheduled)",
+    "unscheduled": "Surprise announcements (unscheduled)",
+}
+_SLICE_COLOUR = {"scheduled": ui.SCHED, "unscheduled": ui.SERIES}
+_SEED = re.compile(r"\[s?\d+\]$")
+
+
+def _family(name: str) -> str:
+    """A detector's family: `footprint_pretrained[s42]` → `footprint_pretrained`."""
+    return _SEED.sub("", str(name))
+
+
+def _plain(name: str) -> str:
+    """A detector's name in words, or the code name when none is configured."""
+    names = data.config()["dashboard"].get("plain_names") or {}
+    return names.get(_family(name), _family(name))
+
+
+def _plain_table() -> pd.DataFrame:
+    """One row per detector family and slice, seeds pooled by median.
+
+    Read from the same-hour holdout file: fresh data, looked at once, and the
+    view in which knowing the time of day is worth nothing.
+    """
+    cfg = data.config()["dashboard"]
+    t = data.comparison(cfg["plain_results"])
+    if t.empty:
+        return t
+    t = t[(t["t0_variant"] == cfg["plain_t0_variant"])
+          & t["slice"].isin(["scheduled", "unscheduled"])]
+    t = t.assign(family=t["baseline"].map(_family))
+    t = t[t["family"].isin(cfg["plain_names"])]
+    return (t.groupby(["family", "slice"])[
+        ["precision", "lift", "recall", "n_alerts", "n_positive",
+         "median_lead_trading_h"]].median().reset_index())
+
+
+def _footprint_bars() -> None:
+    """Is there a footprint at all? Unusual volume before the news vs a normal day."""
+    t = data.event_study()
+    if t.empty:
+        return
+    t = t[t["bar"] == -1].set_index("slice")["share_above_threshold"]
+    slices = [s for s in ("unscheduled", "scheduled")
+              if s in t and f"{s} control" in t]
+    if not slices:
+        return
+    ui.section("1 · Does trading look different before the news?",
+               "Share of stocks with unusually heavy trading in the last market "
+               "hour before an announcement, against the same stocks at the "
+               "same hour on an ordinary day two weeks earlier.")
+    words = [_SLICE_WORDS[s] for s in slices]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=words, y=[t[f"{s} control"] * 100 for s in slices],
+        name="Ordinary day (same stock, same hour)",
+        marker=dict(color=ui.CONTROL),
+        text=[f"{t[f'{s} control']:.1%}" for s in slices],
+        textposition="outside", hovertemplate="%{y:.1f}%<extra></extra>"))
+    fig.add_trace(go.Bar(
+        x=words, y=[t[s] * 100 for s in slices],
+        name="Last hour before the announcement",
+        marker=dict(color=[_SLICE_COLOUR[s] for s in slices]),
+        text=[f"{t[s]:.1%}" for s in slices],
+        textposition="outside", hovertemplate="%{y:.1f}%<extra></extra>"))
+    fig = ui.chart(fig, 300, "% of stocks with unusual volume", legend=True)
+    fig.update_layout(barmode="group", hovermode="closest",
+                      margin=dict(t=24, b=70, l=6, r=6),
+                      legend=dict(orientation="h", yanchor="top", y=-0.15, x=0))
+    fig.update_yaxes(range=[0, max(t[s] for s in slices) * 100 * 1.25],
+                     ticksuffix="%", automargin=True)
+    fig.update_layout(margin=dict(t=24, b=70, l=60, r=6))
+    st.plotly_chart(fig, width="stretch")
+    st.caption(
+        "**Yes.** "
+        + " ".join(f"Before {_SLICE_WORDS[s].split(' (')[0].lower()}, "
+                   f"{t[s]:.1%} of stocks trade unusually heavily, against "
+                   f"{t[f'{s} control']:.1%} on an ordinary day — about "
+                   f"{t[s] / t[f'{s} control']:.0f}× as often."
+                   for s in slices)
+        + " This is the footprint the detectors look for. It is a pattern in "
+          "public trading data, not a sign that anyone did anything wrong. "
+          "Measured on training and validation events only.")
+
+
+def _caught_grid(p: pd.DataFrame) -> None:
+    """Out of 100 announcements, how many had an alert before them?"""
+    grid = [d for d in data.config()["dashboard"]["plain_grid"]
+            if d in set(p["family"])]
+    if not grid:
+        return
+    from plotly.subplots import make_subplots
+
+    rows = ("scheduled", "unscheduled")
+    titles = []
+    for sl in rows:
+        for d in grid:
+            r = p[(p["family"] == d) & (p["slice"] == sl)]
+            n = int(round(float(r["recall"].iloc[0]) * 100)) if len(r) else 0
+            titles.append(f"{_plain(d)}<br><b>{n} of 100</b>")
+    ui.section("2 · Out of 100 announcements, how many got a warning first?",
+               "Every detector is allowed the same number of alerts, so this is "
+               "a fair race. A coloured square is an announcement that had an "
+               "alert before it; a grey one had none.")
+    fig = make_subplots(rows=2, cols=len(grid), subplot_titles=titles,
+                        horizontal_spacing=0.03, vertical_spacing=0.14)
+    for i, sl in enumerate(rows, start=1):
+        for j, d in enumerate(grid, start=1):
+            r = p[(p["family"] == d) & (p["slice"] == sl)]
+            n = int(round(float(r["recall"].iloc[0]) * 100)) if len(r) else 0
+            xs = [k % 10 for k in range(100)]
+            ys = [k // 10 for k in range(100)]
+            colour = [_SLICE_COLOUR[sl] if k < n else ui.BAND for k in range(100)]
+            fig.add_trace(go.Scatter(
+                x=xs, y=ys, mode="markers", hoverinfo="skip", showlegend=False,
+                marker=dict(symbol="square", size=9, color=colour,
+                            line=dict(width=0))), row=i, col=j)
+    fig = ui.chart(fig, 470, "")
+    # After `ui.chart`, which resets the first axis title.
+    for i, sl in enumerate(rows, start=1):
+        fig.update_yaxes(title=dict(text=_SLICE_WORDS[sl].replace(" (", "<br>("),
+                                    font=dict(size=11)), row=i, col=1)
+    fig.update_xaxes(visible=False, range=[-0.8, 9.8])
+    fig.update_yaxes(showticklabels=False, showgrid=False, showline=False,
+                     zeroline=False, ticks="", range=[-0.8, 9.8])
+    fig.update_layout(hovermode=False, margin=dict(t=56, b=6, l=70, r=6))
+    fig.update_annotations(font=dict(size=12))
+    st.plotly_chart(fig, width="stretch")
+
+    def n(d, sl):
+        r = p[(p["family"] == d) & (p["slice"] == sl)]
+        return int(round(float(r["recall"].iloc[0]) * 100)) if len(r) else None
+
+    ours = data.config()["dashboard"]["plain_ours"]
+    best = (p[p["slice"] == "unscheduled"].sort_values("recall").iloc[-1])
+    st.caption(
+        f"**Results announcements:** {_plain(ours)} had an alert before "
+        f"{n(ours, 'scheduled')} of every 100, against "
+        f"{n('volume_zscore', 'scheduled')} for the simple volume rule and "
+        f"{n('random_noise', 'scheduled')} for random guessing. "
+        f"**Surprise announcements are much harder:** {n(ours, 'unscheduled')} "
+        f"of 100 for our model, {n('random_noise', 'unscheduled')} for guessing"
+        + (f" — and {n(best['family'], 'unscheduled')} for "
+           f"*{_plain(best['family']).lower()}*, which does better than every "
+           f"detector by picking the companies that announce most. That is "
+           f"shown, not hidden." if best["family"] != ours else ".")
+        + " Fresh data from after the study (Aug–Oct 2026), all at the same "
+          "hour of the day.")
+
+
+def _times_better(p: pd.DataFrame) -> None:
+    """How many times better than guessing? One panel per slice."""
+    from plotly.subplots import make_subplots
+
+    order = [d for d in data.config()["dashboard"]["plain_names"]
+             if d in set(p["family"])]
+    ours = data.config()["dashboard"]["plain_ours"]
+    ui.section("3 · How many times better than guessing?",
+               "Of the alerts each detector raised, how often an announcement "
+               "really followed — compared with raising alerts at random. 1× "
+               "means no better than guessing.")
+    fig = make_subplots(rows=1, cols=2, shared_yaxes=True,
+                        horizontal_spacing=0.05,
+                        subplot_titles=[_SLICE_WORDS[s] for s in
+                                        ("scheduled", "unscheduled")])
+    top = 1.0
+    for c, sl in enumerate(("scheduled", "unscheduled"), start=1):
+        k = p[p["slice"] == sl].set_index("family").reindex(order).dropna(
+            subset=["lift"])
+        top = max(top, float(k["lift"].max()))
+        fig.add_trace(go.Bar(
+            y=[_plain(d) for d in k.index], x=k["lift"], orientation="h",
+            marker=dict(color=[_SLICE_COLOUR[sl] if d == ours else ui.DIM
+                               for d in k.index]),
+            text=[f"{v:.1f}×" for v in k["lift"]], textposition="outside",
+            showlegend=False, hovertemplate="%{x:.2f}× guessing<extra></extra>"),
+            row=1, col=c)
+        fig.add_vline(x=1, line_dash="dot", line_color=ui.CONTROL,
+                      line_width=1.2, row=1, col=c)
+    fig = ui.chart(fig, 330, "")
+    fig.update_xaxes(range=[0, top * 1.22],
+                     title=dict(text="times better than guessing",
+                                font=dict(size=11)))
+    fig.update_yaxes(automargin=True, autorange="reversed")
+    fig.update_layout(hovermode="closest", margin=dict(t=40, b=40, l=10, r=6))
+    st.plotly_chart(fig, width="stretch")
+
+    def lift(d, sl):
+        r = p[(p["family"] == d) & (p["slice"] == sl)]
+        return float(r["lift"].iloc[0]) if len(r) else float("nan")
+
+    st.caption(
+        f"Before results announcements our model's alerts come true "
+        f"**{lift(ours, 'scheduled'):.1f}×** as often as guessing, ahead of the "
+        f"simple volume rule at {lift('volume_zscore', 'scheduled'):.1f}×. "
+        f"Before surprise announcements it is **{lift(ours, 'unscheduled'):.1f}×**, "
+        f"while the simple volume rule sits at "
+        f"{lift('volume_zscore', 'unscheduled'):.1f}× — no better than chance. "
+        f"The dotted line is 1×. Measured at the fixed alert budget; plain "
+        f"accuracy is never reported, because announcements are so rare that "
+        f"saying \"nothing will happen\" every hour is over 99% accurate and "
+        f"useless.")
+
+
+def _live_by_detector(df: pd.DataFrame, plain: bool = False) -> bool:
+    """Live hit rate per detector, split by what followed. False if no data."""
+    g = df.assign(_who=df["detector"].map(_plain))
+    by = data.rates_by(g, g["_who"])
+    if by.empty:
+        return False
+    order = [_plain(d) for d in data.config()["dashboard"]["plain_names"]]
+    order = [o for o in order if o in set(by["group"])]
+    order += sorted(set(by["group"]) - set(order))
+    st.plotly_chart(_rate_bars(by, order, "detector"), width="stretch")
+    n = by[by["kind"] == "unscheduled"].set_index("group")["n"]
+    st.caption(
+        ("Since the monitor went live, every new alert was checked against "
+         "what the company filed in the next two days. "
+         if plain else "")
+        + "Share of new flags followed by an 8-K within the outcome window, "
+        "per detector; the thin line on each bar is its uncertainty range. "
+        + ", ".join(f"{g} {int(n[g]):,}" for g in order if g in n)
+        + " graded new flags. For a sense of chance: a randomly picked stock "
+        "files a results 8-K within two days well under 1% of the time and a "
+        "surprise one about 4% of the time (`python -m src.eval.live_vs_chance`).")
+    return True
+
+
+def results_plain() -> None:
+    p = _plain_table()
+    if p.empty:
+        ui.note("The holdout result table is not built yet: "
+                "`python -m src.baselines.footprint_review --split holdout`.")
+        return
+    cfg = data.config()["dashboard"]
+    ours = cfg["plain_ours"]
+
+    def get(sl, col):
+        r = p[(p["family"] == ours) & (p["slice"] == sl)]
+        return float(r[col].iloc[0]) if len(r) else float("nan")
+
+    ui.note(
+        "**What this project asks.** US companies must announce important "
+        "news — results, deals, a chief executive leaving — in a public SEC "
+        "filing called an 8-K. We ask whether trading in the stock already "
+        "looks unusual *before* that news is public, using only public price "
+        "and volume data. Such a pattern is a **footprint**: it has innocent "
+        "explanations and is never proof of wrongdoing.")
+
+    day = float(cfg["trading_hours_per_day"])
+    c = st.columns(4)
+    ui.stat(c[0], "Results announcements warned",
+            f"{get('scheduled', 'recall') * 100:.0f} of 100",
+            "Scheduled 8-Ks (item 2.02) with a FootprintNet alert before them, "
+            "fresh post-study data, same hour of day.")
+    ui.stat(c[1], "Surprise announcements warned",
+            f"{get('unscheduled', 'recall') * 100:.0f} of 100",
+            "Unscheduled 8-Ks with a FootprintNet alert before them — the "
+            "harder, more important half.")
+    ui.stat(c[2], "Better than guessing",
+            f"{get('scheduled', 'lift'):.1f}× · {get('unscheduled', 'lift'):.1f}×",
+            "Scheduled · unscheduled. How much more often an alert comes true "
+            "than an alert raised at random, at the same alert budget.")
+    ui.stat(c[3], "Typical warning",
+            f"{get('scheduled', 'median_lead_trading_h') / day:.0f} · "
+            f"{get('unscheduled', 'median_lead_trading_h') / day:.0f} trading days",
+            "Scheduled · unscheduled. Median time from the first alert to the "
+            "announcement, for announcements that were warned, in trading "
+            f"days of {day:g} market hours.")
+
+    _footprint_bars()
+    _caught_grid(p)
+    _times_better(p)
+
+    df = data.alerts_with_outcomes()
+    if not df.empty:
+        ui.section("4 · Has it held up in live use?",
+                   "The monitor has run every trading day since August 2026 on "
+                   "about 1,500 companies, writing its alerts down before the "
+                   "answer was known.")
+        _live_by_detector(df, plain=True)
+
+    ui.section("What this does — and does not — show")
+    st.markdown(
+        "- **A footprint is real.** Trading volume rises before announcements "
+        "more often than on ordinary days, most clearly before results.\n"
+        "- **Results announcements are the easy half.** Their dates are "
+        "published weeks ahead, so a run-up before them is expected. Every "
+        "figure here is shown split, never pooled.\n"
+        "- **Surprise announcements are hard.** Our model beats guessing and "
+        "the simple rules on them, but knowing which companies announce often "
+        "still does better. That is reported as a finding.\n"
+        "- **Not advice, not an accusation.** This is a research prototype. It "
+        "names no person or fund and says nothing about intent.")

@@ -1288,9 +1288,27 @@ pattern_study:
 # Display settings for the dashboard's statistical charts. Not model settings:
 # changing them moves no reported number, only what is drawn.
 dashboard:
-  # An 8-K item type is charted only with at least this many events in the
-  # slice: a lift on two events is noise with a decimal point.
-  item_min_events: 50
+  # The "Results in plain words" screen. It reads the fresh post-study
+  # holdout at the same hour of day — the fairest comparison on file, where
+  # knowing the clock is worth nothing — on the news-adjusted clock.
+  plain_results: footprint-net/holdout/comparison_same_hour.csv
+  plain_t0_variant: news_adjusted
+  # Our model, as named in the result tables (seeds are pooled by median).
+  plain_ours: footprint_pretrained
+  # The detectors drawn in the "out of 100" grids, left to right.
+  plain_grid: [random_noise, volume_zscore, ticker_prior, footprint_pretrained]
+  # A US session is 6.5 trading hours; used to say "about N trading days".
+  trading_hours_per_day: 6.5
+  # Every detector's name in words a non-specialist can read. Seed suffixes
+  # such as [s42] are stripped before lookup.
+  plain_names:
+    random_noise: Random guessing
+    clock_only: Time of day only
+    ticker_prior: Stocks that file often
+    volume_zscore: Simple volume rule
+    cusum: Change-detection rule
+    rl_policy: Learned WAIT/FLAG policy
+    footprint_pretrained: FootprintNet (our model)
   # Width of the interval drawn around every live hit rate (Wilson score).
   rate_interval: 0.95
   # A week enters the weekly live-rate chart only with at least this many

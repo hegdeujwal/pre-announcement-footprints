@@ -20,7 +20,8 @@ pytest.importorskip("streamlit", reason="dashboard extras not installed")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 APP = "app/dashboard.py"
-SCREENS = ["Today's alerts", "Ticker detail", "Evaluation", "Live monitor log"]
+SCREENS = ["Today's alerts", "Ticker detail", "Results in plain words",
+           "Evaluation", "Live monitor log"]
 TIMEOUT = 240
 
 
