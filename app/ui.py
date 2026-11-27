@@ -225,25 +225,6 @@ def disclaimer() -> None:
     st.caption(DISCLAIMER)
 
 
-def budget_bar(b: dict) -> None:
-    """Rule 6 — the constraint the system is tuned to, and how much is spent."""
-    c = st.columns(4)
-    c[0].metric("Alert budget", f"{b['rate']} / stock / month",
-                help="The operational constraint the whole system is tuned to. "
-                     "Fixed before any model existed, so it cannot have been "
-                     "chosen to flatter a result.")
-    c[1].metric(f"Spent in {b['month']}", num(b["used"]),
-                help=f"of {num(b['allowance'])} available this month, by the "
-                     f"busiest detector ({b.get('busiest') or '—'}). New flags "
-                     f"only: a repeat inside an open episode is not new spend.")
-    c[2].metric("Universe", num(b["universe"]),
-                help="Companies, selected once in advance by fixed liquidity "
-                     "rules measured as of the study's start date.")
-    c[3].metric("Utilisation",
-                pct(b["used"] / b["allowance"], 1) if b["allowance"] else "—",
-                help="Share of the month's allowance spent.")
-
-
 #: Two chart colours chosen to read on BOTH a light and a dark page — a
 #: mid-tone blue and a warm marker. Everything else takes the theme's own
 #: colours; these two exist because a line has to be some colour, and the

@@ -329,12 +329,6 @@ def context_signals(frame: pd.DataFrame, filing_times: np.ndarray | None = None,
 # assembly — the only part of this module that touches the database
 # --------------------------------------------------------------------------
 
-#: Identifying columns, matching `src/eval/contract.py` exactly so a model's
-#: output is this frame plus `score` and `action`, with no rename sitting
-#: between the matrix and the metric.
-ID_COLUMNS = ("window_id", "ticker", "ts_utc", "t0_utc", "is_scheduled",
-              "item_code")
-
 
 def _ticker_frame(conn, ticker: str, interval: str) -> pd.DataFrame:
     """A ticker's bars, indexed by `ts_utc`. Empty (not a crash) with zero bars.

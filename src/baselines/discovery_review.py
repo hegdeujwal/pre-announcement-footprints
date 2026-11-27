@@ -57,8 +57,6 @@ from src.utils.config import load_config
 from src.utils.timeutils import get_market_calendar, seconds_to_session_close
 
 DAY = 86400
-SCORE_COLUMNS = ["detector", "window_id", "ticker", "ts_utc", "score",
-                 "is_positive", "t0_utc", "is_scheduled", "item_code", "closing"]
 
 
 def knobs_of(cfg: dict) -> dict:

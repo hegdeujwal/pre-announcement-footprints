@@ -28,8 +28,6 @@ import pandas as pd
 
 from src.utils.timeutils import get_market_calendar, seconds_to_session_close
 
-VIEWS = ("all_hours", "closing_bar")
-
 
 def scored_bars(pred: pd.DataFrame) -> pd.DataFrame:
     """The bar `window_summary` scores for each window: a positive's last bar,
@@ -63,8 +61,3 @@ def same_hour_view(pred: pd.DataFrame, cfg: dict) -> pd.DataFrame:
             f"{int(positive.sum())} positive and {int((~positive).sum())} quiet "
             f"rows — the view needs both")
     return out
-
-
-def views(pred: pd.DataFrame, cfg: dict) -> dict[str, pd.DataFrame]:
-    """{"all_hours": pred, "closing_bar": the same-hour view}."""
-    return {"all_hours": pred, "closing_bar": same_hour_view(pred, cfg)}

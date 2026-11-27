@@ -10,7 +10,8 @@ What it is NOT
 --------------
 A forecast of what will be filed. On validation the nearest case's item codes
 named the filing that followed an unscheduled alert 6–17% of the time, below
-guessing the most common item (37%) — `analog_review`, decision log
+guessing the most common item (37%) — the analog feasibility check
+(since removed; in git history), decision log
 2026-10-18. The dashboard says so beside every list. What a past look-alike
 does give an analyst is a concrete precedent to compare the chart with.
 
