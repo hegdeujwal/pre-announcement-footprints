@@ -130,8 +130,6 @@ def main() -> None:
     ap.add_argument("--variant", default="news_adjusted",
                     help="t0 variant to label the frame with")
     ap.add_argument("--out", default=None, help="write the table as CSV")
-    ap.add_argument("--policy-run", action="append", default=None,
-                    dest="policy_runs", help="a P6-03 run directory; repeatable")
     args = ap.parse_args()
 
     cfg = load_config()
@@ -140,8 +138,7 @@ def main() -> None:
     frame = conform(build_eval_frame(cfg, conn, lo, hi, t0_variant=args.variant))
     # Gradient boosting is skipped: it needs a model fit, and its budgeted
     # lift is already below the stock-only control.
-    predictions, _ = run_baselines(cfg, conn, frame, skip_gb=True,
-                                   policy_runs=args.policy_runs)
+    predictions, _ = run_baselines(cfg, conn, frame, skip_gb=True)
     table = within_stock_table(cfg, predictions, args.variant)
     print(table.sort_values(["slice", "auc"], ascending=[True, False])
           .to_string(index=False, float_format=lambda v: f"{v:.4f}"))

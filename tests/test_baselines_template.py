@@ -1,4 +1,4 @@
-"""Pattern templates, the template hybrid, and the template-shaped reward."""
+"""Pattern templates and the template hybrid."""
 
 import copy
 
@@ -8,7 +8,6 @@ import pytest
 
 from src.baselines.hybrid import PriorTemplate
 from src.baselines.template import PatternTemplate, lagged, last_bars
-from src.rl.env import TEMPLATE_COL, FootprintEnv, observation_features
 from src.utils.config import load_config
 from src.utils.timeutils import date_str_to_ts
 from tests.test_leakage import assert_no_lookahead
@@ -135,39 +134,3 @@ def test_hybrid_orders_stocks_then_patterns(cfg):
     assert last["W0"] > last["W1"]          # same ramp, HOT files more often
     assert last["W0"] > last["W2"]          # same stock, ramp beats noise
 
-
-# -- template-shaped reward ---------------------------------------------
-
-def env_frame(cfg, score: float):
-    feats = observation_features(cfg)
-    f = windows([("A", True, "8.01")], n=4)
-    for c in feats:
-        f[c] = 0.0
-    f[TEMPLATE_COL] = score
-    return f
-
-
-def flag_reward(cfg, frame):
-    env = FootprintEnv(cfg, frame, seed=0)
-    env.reset()
-    return env.step(1)[1]
-
-
-def test_bonus_is_off_by_default(cfg):
-    assert flag_reward(cfg, env_frame(cfg, 3.0)) == flag_reward(cfg, env_frame(cfg, -3.0))
-
-
-def test_bonus_scales_with_match_and_caps(cfg):
-    on = copy.deepcopy(cfg)
-    on["reward"]["r_template_bonus"] = 0.6
-    base = flag_reward(cfg, env_frame(cfg, 0.0))
-    assert flag_reward(on, env_frame(on, -2.0)) == pytest.approx(base)
-    assert flag_reward(on, env_frame(on, 1.5)) == pytest.approx(base + 0.3)
-    assert flag_reward(on, env_frame(on, 30.0)) == pytest.approx(base + 0.6)
-
-
-def test_bonus_without_a_score_column_is_refused(cfg):
-    on = copy.deepcopy(cfg)
-    on["reward"]["r_template_bonus"] = 0.5
-    with pytest.raises(ValueError, match="template"):
-        flag_reward(on, env_frame(on, 0.0).drop(columns=[TEMPLATE_COL]))

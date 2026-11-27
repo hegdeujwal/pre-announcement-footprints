@@ -64,12 +64,9 @@ documented since roughly 1981.
 
 ---
 
-## 2. Framing: optimal stopping, not "we used PPO"
+## 2. Framing: optimal stopping
 
-The obvious attack on a WAIT/FLAG agent is *"this is a threshold classifier
-dressed up as reinforcement learning — why RL?"* That is a fair hit, and the
-answer is not to defend RL. The answer is that the task genuinely **is**
-sequential change detection / optimal stopping: deciding *when* enough evidence
+The task genuinely **is** sequential change detection / optimal stopping: deciding *when* enough evidence
 has accumulated to declare a regime change, trading detection delay against
 false-alarm rate.
 
@@ -80,9 +77,8 @@ That reframing buys three things at once:
 2. **CUSUM** as a strong non-neural baseline;
 3. existing literature to position against.
 
-**Build CUSUM before the learned agent.** *"We compare a learned stopping
-policy against CUSUM quickest-change-detection on identical features"* is a far
-stronger sentence than *"we used PPO."*
+**Build CUSUM before any learned model**, so every learned detector is
+compared against quickest-change-detection on identical features.
 
 ---
 
@@ -197,8 +193,8 @@ a finding if respectable baselines also fail on the same data.** This is the
 second reason CUSUM and gradient boosting must exist and be genuinely
 well-tuned, not token comparisons.
 
-Related: **report the learned agent's action distribution**, not only its
-accuracy. With few events the most likely failure is a degenerate policy —
+Related: **report each detector's action distribution**, not only its
+accuracy. With few events the most likely failure is a degenerate detector —
 always wait, or always fire immediately. Check it and report it explicitly.
 
 ---
@@ -297,19 +293,18 @@ companies takes about four minutes.
 Four, all genuinely tuned (§6):
 1. **always-quiet** — the base-rate floor;
 2. **volume z-score threshold** — the simple thing that might win;
-3. **CUSUM** — classical quickest change detection, built *before* the agent;
+3. **CUSUM** — classical quickest change detection, built *before* any learned model;
 4. **gradient boosting** — on identical features.
 
 *Done means:* a real number to beat, at the fixed alert budget.
 **If the simple threshold wins, that is a finding — report it.**
 
-### Phase 6 — Weeks 6–8: the learned stopping policy
-- Gymnasium environment: hourly steps, WAIT/FLAG, reward table from config.
-- Small MLP policy via stable-baselines3. Trains in minutes on the RTX 3050.
-- **Report the action distribution alongside accuracy** every time (§6).
-- Scheduled vs unscheduled split maintained throughout.
-
-*Done means:* the agent beats — or honestly does not beat — the baselines.
+### Phase 6 — Weeks 6–8: the learned stopping policy (REMOVED 2026-11-27)
+An RL (PPO) WAIT/FLAG policy was built and evaluated here. It did not beat the
+classical baselines and its result swung with the training seed, so it was
+removed from the codebase, the live monitor and the dashboard. The learned
+detector the project keeps is FootprintNet (`src/baselines/footprint_net.py`).
+The original implementation is in git history.
 
 ### Phase 7 — Week 8 onward: turn the live monitor on
 Start it and leave it running until submission. This is the highest-value,
@@ -371,6 +366,6 @@ intraday alerting would invite a question the system cannot answer.
   threshold wins.
 - Both t₀ variants reported, with the gap between them.
 - Calibration curves (Brier, ECE).
-- The learned policy's action distribution.
+- Each detector's action distribution.
 - A live monitor that has been running for weeks, with its alerts logged.
 - A dashboard where every alert shows its reasons.

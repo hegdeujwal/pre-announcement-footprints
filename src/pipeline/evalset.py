@@ -199,8 +199,8 @@ def split_bounds(cfg: dict, split: str, conn=None) -> tuple[int, int]:
     Asking for the TEST bounds while the seal is on is refused here, when
     `conn` is supplied.
 
-    The seal used to guard only TRAINING — `rl/train.py`, `base.py` and
-    `gradient_boosting.py` all call `assert_not_test` on the frame they fit
+    The seal used to guard only TRAINING — `base.py` and
+    `gradient_boosting.py` both call `assert_not_test` on the frame they fit
     on. That stops a model being trained on the test set, which is the worse
     leak, but it left the EVALUATION path open: `compare --split test` built
     the test frame and would have scored on it without ever consulting the

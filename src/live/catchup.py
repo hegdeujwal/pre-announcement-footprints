@@ -187,13 +187,12 @@ def run(cfg: dict, conn, max_tickers: int | None = None,
 
 
 def scan_alerts(cfg: dict, conn, frame, tickers=None, as_of=None):
-    """Score the frame with the rule detectors, every configured policy and
-    every configured FootprintNet run."""
+    """Score the frame with the rule detectors and every configured
+    FootprintNet run."""
     from src.live.monitor import (build_detectors, history_frame,
-                                  live_footprints, live_policies, scan)
-    runs = [p["run"] for p in live_policies(cfg)]
+                                  live_footprints, scan)
     nets = [f["run"] for f in live_footprints(cfg)]
-    detectors = build_detectors(cfg, policy_runs=runs, footprint_runs=nets)
+    detectors = build_detectors(cfg, footprint_runs=nets)
     return scan(cfg, conn, frame, detectors,
                 history=history_frame(cfg, conn, detectors, tickers, as_of))
 

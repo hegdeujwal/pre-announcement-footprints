@@ -253,3 +253,37 @@ def test_a_growing_log_exports_normally(conn, tmp_path):
     export_csv(conn, path)
     append(conn, [make(offset=i) for i in range(3, 7)])
     assert export_csv(conn, path) == 7
+
+
+# --------------------------------------------------------------------------
+# Retired detectors
+# --------------------------------------------------------------------------
+def test_a_retired_detector_is_dropped_from_a_cached_database(conn, tmp_path):
+    """A detector removed from config and from the committed log must not be
+    exported back from a cached database; its outcomes go with it."""
+    from src.live.alertlog import drop_retired, export_csv
+    append(conn, [make("cusum", offset=i) for i in range(2)])
+    path = tmp_path / "alerts.csv"
+    export_csv(conn, path)                       # the committed record
+    append(conn, [make("old_detector", offset=i) for i in range(3)])
+    gone = alert_id("old_detector", "AAA", BASE)
+    conn.execute("INSERT INTO alert_outcomes (alert_id, checked_utc, filed) "
+                 "VALUES (?, ?, 0)", (gone, BASE))
+
+    assert drop_retired(conn, path, live={"cusum"}) == {"old_detector": 3}
+    assert {r[0] for r in conn.execute("SELECT detector FROM alerts")} == {"cusum"}
+    assert conn.execute("SELECT COUNT(*) FROM alert_outcomes").fetchone()[0] == 0
+    assert verify_chain(conn)["cusum"]["ok"]
+
+
+def test_configured_or_recorded_detectors_are_never_dropped(conn, tmp_path):
+    """A new detector is in config before its first export; a detector in the
+    committed log is part of the record. Neither may be touched."""
+    from src.live.alertlog import drop_retired, export_csv
+    append(conn, [make("cusum")])
+    path = tmp_path / "alerts.csv"
+    export_csv(conn, path)
+    append(conn, [make("brand_new")])
+
+    assert drop_retired(conn, path, live={"brand_new"}) == {}
+    assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 2

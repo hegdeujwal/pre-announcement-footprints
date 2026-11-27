@@ -162,7 +162,7 @@ def test_a_failed_call_saves_nothing(cfg):
 def test_no_detector_feature_or_label_code_reads_summaries():
     """The text exists only after t0: nothing that detects may import it."""
     root = Path(__file__).resolve().parents[1] / "src"
-    for pkg in ("pipeline", "baselines", "rl", "eval", "collectors"):
+    for pkg in ("pipeline", "baselines", "eval", "collectors"):
         for f in (root / pkg).rglob("*.py"):
             src = f.read_text()
             assert "live.summaries" not in src, f

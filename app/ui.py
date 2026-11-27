@@ -121,18 +121,6 @@ def times(mult: float) -> str:
     return "—" if mult != mult else f"{mult:.1f}×"
 
 
-def is_policy(detector) -> bool:
-    """Is this alert from a learned policy rather than a rule-based detector?
-
-    A policy's score is P(FLAG), squeezed against 1.0: its live cut is about
-    0.994, so every alert it raises sits at roughly 1.00x threshold. Dividing
-    one by the other says nothing about how unusual the hour was, so the
-    strength bands, which were set from the rule detectors' distribution, are
-    not applied to it.
-    """
-    return isinstance(detector, str) and detector.startswith("rl_policy")
-
-
 def is_model(detector) -> bool:
     """Is this alert from FootprintNet? Its score is a logit, which can sit
     near or below zero, so a multiple of its threshold means nothing either."""
@@ -150,10 +138,8 @@ def strength(score: float, threshold: float,
     not have. The honest uncertainty figure is the measured hit rate, which
     `honest_rate` renders beside it.
     """
-    if is_policy(detector):
-        return "policy", "Policy flag", float("nan")
     if is_model(detector):
-        return "policy", "Model flag", float("nan")
+        return "model", "Model flag", float("nan")
     if not threshold:
         return "marginal", "Marginal", float("nan")
     mult = score / threshold

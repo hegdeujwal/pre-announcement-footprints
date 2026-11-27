@@ -2,8 +2,8 @@
 
 The backlog flags this baseline as the probable winner, and that warning is
 the reason it is built carefully rather than as a foil. If a 2.5-sigma volume
-spike beats the learned policy in Phase 6, that is the project's finding and
-it gets reported as one — a strawman here would make the whole comparison
+spike beats the learned models, that is the project's finding and it gets
+reported as one — a strawman here would make the whole comparison
 worthless.
 
 What is tuned, and what is not

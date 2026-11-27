@@ -203,21 +203,17 @@ def p8() -> None:
 
 
 def p9() -> None:
-    head("9", "A template of every pattern, then reward accordingly")
+    head("9", "A template of every pattern")
     where(["src/baselines/template.py  PatternTemplate  (the detector)",
-           "src/rl/env.py  _template_bonus()  (the reward)",
-           "config/config.yaml  baselines.pattern_template, reward.r_template_bonus"],
-          ["tests/test_baselines_template.py"],
-          ["Train:  .venv/bin/python -m src.rl.train --seed 43 --template-bonus 0.5 "
-           "--run-dir data/runs/tmpl-r1-s43"])
+           "config/config.yaml  baselines.pattern_template"],
+          ["tests/test_baselines_template.py"])
     t = csv("templates.csv")
     t = t[t["detector"] == "pattern_template"]
     print("Templates learned from TRAIN events (one per group):")
     print(t.groupby("group")["n_events"].first().sort_values(ascending=False)
           .to_string(), "\n")
     print("Lift at the alert budget:")
-    print(lifts(["pattern_template", "pattern_template[tod]", "cusum",
-                 "rl_policy[s43]", "rl_template[s44]"]).to_string())
+    print(lifts(["pattern_template", "pattern_template[tod]", "cusum"]).to_string())
 
 
 def p10() -> None:

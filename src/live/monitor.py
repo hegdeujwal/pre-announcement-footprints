@@ -14,11 +14,10 @@ market. So the live frame is built by `features.ticker_features`, the same
 function `build_matrix` and `build_eval_frame` call, and a test asserts the
 values agree column for column.
 
-**Every detector runs, not just the winner.** P6-06 found a tuned CUSUM beats
-the learned policy, decisively on unscheduled events. Running only CUSUM would
-be reasonable; running all of them costs almost nothing extra, because they
+**Every detector runs, not just the winner.** Running only CUSUM would be
+reasonable; running all of them costs almost nothing extra, because they
 score the same frame, and it turns the live period into a forward-looking
-replication of the Phase 5/6 comparison rather than a single-detector demo.
+replication of the offline comparison rather than a single-detector demo.
 When the alert log is scored in P7-03, each detector gets its own hit rate.
 
 **Live data is not the test set.** Bars after the study window were never part
@@ -144,43 +143,6 @@ def conform(frame: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def policy_name(run) -> str:
-    """The detector name a policy run is logged under, e.g. `rl_policy[s43]`."""
-    from pathlib import Path
-    return f"rl_policy[{Path(run).name.split('-')[-1]}]"
-
-
-def live_policies(cfg: dict) -> list[dict]:
-    """The learned policies config says to score live, each checked on disk.
-
-    Fails loudly rather than skipping. A policy that silently dropped out of
-    the run would leave a gap in its alert series that looks like a quiet
-    market; a file that changed would change the experiment with nothing in
-    the log to show it. Either is worse than a failed job.
-    """
-    import hashlib
-    from pathlib import Path
-
-    out = []
-    for entry in (cfg.get("live") or {}).get("policies") or []:
-        run = Path(entry["run"])
-        model = run / "policy.zip"
-        if not model.exists():
-            raise SystemExit(
-                f"live.policies names {run}, but {model} does not exist. The "
-                f"policy is part of the pre-registered live test and must not "
-                f"drop out silently.")
-        digest = hashlib.sha256(model.read_bytes()).hexdigest()
-        if digest != entry["sha256"]:
-            raise SystemExit(
-                f"{model} has sha256 {digest}, but config records "
-                f"{entry['sha256']}. The frozen policy has been changed; "
-                f"scoring it would quietly change the live experiment.")
-        out.append({"run": str(run), "name": policy_name(run),
-                    "threshold": float(entry["threshold"])})
-    return out
-
-
 def footprint_name(run) -> str:
     """The name a FootprintNet run is logged under, e.g. `footprint_pretrained[s46]`
     for `footprint-s46-pretrained` — the row name the study tables use."""
@@ -192,7 +154,9 @@ def footprint_name(run) -> str:
 def live_footprints(cfg: dict) -> list[dict]:
     """The FootprintNet runs config says to score live, each checked on disk.
 
-    Same rule as `live_policies`: missing or changed weights fail the run.
+    Missing or changed weights fail the run rather than dropping out
+    silently: a gap in a detector's alert series would look like a quiet
+    market, and a changed file would change the experiment unrecorded.
     """
     import hashlib
     from pathlib import Path
@@ -217,22 +181,26 @@ def live_footprints(cfg: dict) -> list[dict]:
     return out
 
 
-def build_detectors(cfg: dict, policy_runs: list[str] | None = None,
+def live_detector_names(cfg: dict) -> set[str]:
+    """The names every configured live detector logs under, without loading
+    any model — what `alertlog.drop_retired` must never touch."""
+    return {"cusum", "volume_zscore",
+            *(footprint_name(e["run"])
+              for e in (cfg.get("live") or {}).get("footprint") or [])}
+
+
+def build_detectors(cfg: dict,
                     footprint_runs: list[str] | None = None) -> dict:
     """Every detector the monitor should run.
 
     CUSUM and volume z-score come from config at their P5-03/P5-04 tuned
-    settings. Policies are loaded from P6-03 run directories, FootprintNet
-    from its frozen run. Always-quiet is omitted deliberately — it never
+    settings, FootprintNet from its frozen run. Always-quiet is omitted deliberately — it never
     alerts, so it would contribute nothing to an alert log, and its floor is
     already measured offline.
     """
     from src.baselines import CUSUM, VolumeZScore
 
     detectors = {"cusum": CUSUM(cfg), "volume_zscore": VolumeZScore(cfg)}
-    for run in (policy_runs or []):
-        from src.rl import load_policy
-        detectors[policy_name(run)] = load_policy(cfg, run)
     for run in (footprint_runs or []):
         from src.baselines.footprint_net import FootprintDetector
         name = footprint_name(run)
@@ -251,7 +219,7 @@ def technical_on(cfg: dict) -> dict:
 def needs_history(model) -> int:
     """Bars before a scored hour a detector reads, beyond the frame's own.
 
-    0 for the rules and the policy, which score the frame as built.
+    0 for the rules, which score the frame as built.
     FootprintNet reads a `length`-bar window, so it is given `length - 1`
     earlier bars and never scores a truncated one.
     """
@@ -356,13 +324,11 @@ def _clean_value(value):
 
 
 def default_thresholds(cfg: dict) -> dict:
-    """Each detector's tuned cut, from config — live policies included."""
+    """Each detector's tuned cut, from config — live FootprintNet runs included."""
     b = cfg["baselines"]
     cuts = {"cusum": b["cusum"]["threshold"],
             "volume_zscore": b["volume_zscore"]["threshold"],
-            "default": 0.5}          # policies emit P(FLAG)
-    for entry in (cfg.get("live") or {}).get("policies") or []:
-        cuts[policy_name(entry["run"])] = float(entry["threshold"])
+            "default": 0.5}
     for entry in (cfg.get("live") or {}).get("footprint") or []:
         cuts[footprint_name(entry["run"])] = float(entry["threshold"])
     return cuts
@@ -759,8 +725,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true",
                     help="score what is already stored; fetch nothing")
-    ap.add_argument("--policy-run", action="append", dest="policy_runs",
-                    default=None, help="a P6-03 run directory; repeatable")
     ap.add_argument("--limit-tickers", type=int, default=None)
     ap.add_argument("--as-of", type=int, default=None,
                     help="score as if it were this UTC epoch second")
@@ -794,8 +758,7 @@ def main() -> None:
           f"{frame['ticker'].nunique():,} tickers; newest bar "
           f"{ts_to_iso(latest)} ({split_of(cfg, latest)})")
 
-    detectors = build_detectors(cfg, args.policy_runs,
-                                [f["run"] for f in live_footprints(cfg)])
+    detectors = build_detectors(cfg, [f["run"] for f in live_footprints(cfg)])
     alerts = scan(cfg, conn, frame, detectors,
                   history=history_frame(cfg, conn, detectors, tickers,
                                         as_of=args.as_of))

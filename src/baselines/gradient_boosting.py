@@ -2,8 +2,8 @@
 
 Volume z-score reads one feature; CUSUM accumulates that same feature. This one
 is handed the whole feature matrix and finds whatever combination separates the
-classes. If a boosted tree on 13 tabular columns beats Phase 6's sequential
-policy, that is the project's finding and it goes in the report.
+classes. If a boosted tree on 13 tabular columns beats the sequence model,
+that is the project's finding and it goes in the report.
 
 What "identical features" means
 -------------------------------

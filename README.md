@@ -106,8 +106,7 @@ Reproduce: `python -m src.baselines.footprint_train` (and `--learning-curve`),
 │   ├── collectors/            # edgar, market, news
 │   ├── pipeline/              # universe, coverage, t0, events, materiality,
 │   │                          #   features, sampling, split, evalset
-│   ├── baselines/             # always-quiet, volume z-score, CUSUM, gradient boosting
-│   ├── rl/                    # Gymnasium env + SB3 learned stopping policy
+│   ├── baselines/             # always-quiet, volume z-score, CUSUM, gradient boosting, FootprintNet
 │   ├── live/                  # the same-day monitor: alert log, outcomes, catch-up
 │   ├── eval/                  # precision @ alert budget, detection delay, Brier, ECE
 │   └── utils/                 # rate limiting, UTC + market-hours helpers, config

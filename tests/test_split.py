@@ -180,7 +180,7 @@ def test_the_guard_permits_data_after_the_study_window(cfg, conn):
 def test_the_seal_guards_EVALUATION_not_only_training(cfg, conn):
     """The gap found during the Phase 10 pre-flight (2026-09-07).
 
-    `assert_not_test` was wired into the three TRAINING paths — `rl/train.py`,
+    `assert_not_test` was wired into the TRAINING paths — then `rl/train.py`,
     `base.py`, `gradient_boosting.py` — which stops a model being fitted on the
     test set, the worse leak. But nothing consulted the seal on the way IN to
     an evaluation, so `compare --split test` built the test frame and would

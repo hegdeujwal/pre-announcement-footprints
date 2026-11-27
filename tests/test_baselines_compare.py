@@ -232,9 +232,8 @@ def test_main_prints_the_scheduled_unscheduled_split_not_only_the_pooled_row(
     pin that. `main` then printed `render(table)` — which defaults to the `all`
     slice — so `FINAL-test-run.log`, the file a report would be written from,
     carried the pooled rows and nothing else. Pooling is not a summary here:
-    gradient boosting scores 0.00475 scheduled against 0.01642 unscheduled and
-    `rl_policy[seed43]` inverts that ordering, so the pooled row hides the
-    finding. The violation lived entirely in the table-to-text step, which is
+    gradient boosting scores 0.00475 scheduled against 0.01642 unscheduled,
+    so the pooled row hides the finding. The violation lived entirely in the table-to-text step, which is
     why it survived a file full of tests about the table.
     """
     import sys

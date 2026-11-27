@@ -10,8 +10,7 @@ opening was spent on 2026-09-10 and is not reopened for exploratory work):
 * point 4  — impact: `impact.csv`, recall per impact tercile and the
              score-vs-move rank correlation
 * point 5  — candles and indicators: `gradient_boosting[technical]`
-* point 9  — templates: `pattern_template*` rows, `templates.csv`, and the
-             template-shaped RL reward (`--template-run`)
+* point 9  — templates: `pattern_template*` rows and `templates.csv`
 * point 10 — pure technical vs hybrid: the `family` column of
              `comparison.csv`
 
@@ -25,8 +24,6 @@ in memory beside a 2.3M-row frame.
 
 Usage:
   python -m src.baselines.guide_review
-  python -m src.baselines.guide_review --policy-run data/runs/p6-r2-s43 \
-      --template-run data/runs/tmpl-r1-s43
 """
 
 from __future__ import annotations
@@ -143,8 +140,7 @@ def lead_rows(name: str, pred: pd.DataFrame) -> list[dict]:
     return rows
 
 
-def detectors(cfg_off: dict, cfg_on: dict, conn, train: pd.DataFrame,
-              policy_runs: list[str], template_runs: list[str]):
+def detectors(cfg_off: dict, cfg_on: dict, conn, train: pd.DataFrame):
     """Yield (family, model) lazily, so each is built only when scored."""
     yield "null", AlwaysQuiet(cfg_off)
     for s in noise_seeds(cfg_off):
@@ -172,23 +168,12 @@ def detectors(cfg_off: dict, cfg_on: dict, conn, train: pd.DataFrame,
     gbt.name = "gradient_boosting[technical]"
     yield "learned (market + candles/indicators)", gbt.fit(train, conn=conn)
 
-    from src.rl import load_policy
-    for run in policy_runs:
-        p = load_policy(cfg_off, run)
-        p.name = f"rl_policy[{Path(run).name.split('-')[-1]}]"
-        yield "learned (RL, base reward)", p
-    for run in template_runs:
-        p = load_policy(cfg_off, run)
-        p.name = f"rl_template[{Path(run).name.split('-')[-1]}]"
-        yield "learned (RL, template reward)", p
-
     yield "stock only", TickerPrior(cfg_off).fit(train_positives(cfg_off), conn=conn)
     yield "hybrid", PriorVolume(cfg_off).fit(train, conn=conn)
     yield "hybrid", PriorTemplate(cfg_off, template=template).fit(train, conn=conn)
 
 
-def run(cfg: dict, conn, split: str, policy_runs: list[str],
-        template_runs: list[str], out_dir: Path,
+def run(cfg: dict, conn, split: str, out_dir: Path,
         tickers: list[str] | None = None) -> dict[str, pd.DataFrame]:
     cfg_off, cfg_on = configs(cfg)
     lo, hi = split_bounds(cfg_on, split, conn=conn)
@@ -207,8 +192,7 @@ def run(cfg: dict, conn, split: str, policy_runs: list[str],
            "histogram": histogram_table(frame)}
     comp, imp, lead, within, templates = [], [], [], [], []
     comp_same, within_same = [], []
-    for family, model in detectors(cfg_off, cfg_on, conn, train,
-                                   policy_runs, template_runs):
+    for family, model in detectors(cfg_off, cfg_on, conn, train):
         started = time.time()
         pred = model.predict(frame, threshold=float("inf"), conn=conn,
                              context=f"guide_review/{model.name}")
@@ -250,10 +234,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--split", default="val", help="val (default) or train")
-    ap.add_argument("--policy-run", action="append", default=[], dest="policy_runs")
-    ap.add_argument("--template-run", action="append", default=[],
-                    dest="template_runs",
-                    help="an RL run trained with reward.r_template_bonus > 0")
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--limit-tickers", type=int, default=None,
                     help="evaluate only the first N in-universe tickers (smoke run)")
@@ -268,8 +248,7 @@ def main() -> None:
             "SELECT ticker FROM companies WHERE in_universe = 1 "
             "ORDER BY ticker LIMIT ?", (args.limit_tickers,))]
     started = time.time()
-    out = run(cfg, conn, args.split, args.policy_runs, args.template_runs,
-              out_dir, tickers=tickers)
+    out = run(cfg, conn, args.split, out_dir, tickers=tickers)
 
     comp = out["comparison"]
     for s in SLICES:

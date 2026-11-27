@@ -1,6 +1,6 @@
 """The evaluation data contract.
 
-Every baseline and the learned policy must emit this shape, so these tests
+Every baseline and learned model must emit this shape, so these tests
 matter more than their size suggests: a contract nothing checks is a
 convention, and conventions drift.
 

@@ -1,7 +1,7 @@
 """The number to beat — all four baselines, one evaluation path, one table.
 
 The capstone of Phase 5 and the reason it was built before Phase 6. Without a
-tuned baseline, a learned policy that scores 0.09 means nothing: it could be
+tuned baseline, a learned model that scores 0.09 means nothing: it could be
 excellent or it could be losing to a threshold on one column. With this table
 it is a comparison.
 
@@ -162,7 +162,6 @@ def run_baselines(cfg: dict, conn, frame: pd.DataFrame,
                   skip_gb: bool = False,
                   fitted_gb: "GradientBoosting | None" = None,
                   fitted_pv: "PriorVolume | None" = None,
-                  policy_runs: list[str] | None = None,
                   sampling_ratio: int | None = None
                   ) -> tuple[dict[str, pd.DataFrame], dict[str, object]]:
     """Every detector's prediction frame, from one evaluation frame.
@@ -174,11 +173,6 @@ def run_baselines(cfg: dict, conn, frame: pd.DataFrame,
     same label. `comparison_table` needs the models, not only their output, to
     ask each one what it would do on its own decision rule — plan §6's
     degeneracy check, which no column derived at the alert budget can answer.
-
-    `policy_runs` are P6-03 run directories. Each becomes its **own row**
-    rather than being averaged into one, because P6-05's finding is that the
-    policy's score is dominated by its seed — a mean would hide exactly the
-    thing the reader needs to see.
     """
     # RandomNoise is not decoration. It is the null: on a frame whose two
     # classes get the same number of chances it must score the always-quiet
@@ -187,7 +181,7 @@ def run_baselines(cfg: dict, conn, frame: pd.DataFrame,
     # anything until that is explained. Cheap to carry, and it is the one
     # row a sceptical reader can check without trusting any of the others.
     #
-    # One row per seed, named the way the per-seed policy rows already are.
+    # One row per seed.
     # The null's own docstring says its seed "should not matter"; at this
     # sample size that is a claim with a measurable width, so the table shows
     # the width instead of asserting it. Each extra row is one score vector —
@@ -233,10 +227,6 @@ def run_baselines(cfg: dict, conn, frame: pd.DataFrame,
         models.append(gb)
 
     named: list[tuple[str, object]] = [(m.name, m) for m in models]
-    for run in (policy_runs or []):
-        from src.rl import load_policy
-        label = f"rl_policy[{Path(run).name.split('-')[-1]}]"
-        named.append((label, load_policy(cfg, run)))
 
     out, used = {}, {}
     for label, model in named:
@@ -319,8 +309,8 @@ def render(table: pd.DataFrame, slice_name: str = "all") -> str:
     AGENTS.md rule 7 wants every headline number split scheduled vs
     unscheduled, and for a long time the run log this reads out to carried the
     pooled rows only. Pooling is not neutral: gradient boosting scores 0.00475
-    scheduled against 0.01642 unscheduled and `rl_policy[seed43]` inverts that
-    ordering, so the pooled row hides the finding rather than summarising it.
+    scheduled against 0.01642 unscheduled, so the pooled row hides the finding
+    rather than summarising it.
     """
     view = table[table["slice"] == slice_name].copy()
     view = view.sort_values("precision", ascending=False)
@@ -344,11 +334,6 @@ def main() -> None:
     ap.add_argument("--skip-gb", action="store_true",
                     help="omit gradient boosting (skips fitting a model)")
     ap.add_argument("--out", default=None, help="write the full table as CSV")
-    ap.add_argument("--policy-run", action="append", default=None,
-                    dest="policy_runs",
-                    help="a P6-03 run directory; repeatable. Each seed gets "
-                         "its own row — P6-05 found the policy's score is "
-                         "dominated by the seed, and a mean would hide it.")
     ap.add_argument("--sampling-ratio", type=int, default=None,
                     help="negatives per positive for the gradient-boosting "
                          "TRAINING frame, overriding "
@@ -379,7 +364,6 @@ def main() -> None:
                 gb.fit(train, conn=conn)
         predictions, models = run_baselines(
             cfg, conn, frame, skip_gb=args.skip_gb, fitted_gb=gb, fitted_pv=pv,
-            policy_runs=args.policy_runs,
             sampling_ratio=args.sampling_ratio)
         table = comparison_table(cfg, predictions, variant, models=models)
         tables.append(table)

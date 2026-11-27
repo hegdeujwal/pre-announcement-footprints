@@ -1,7 +1,7 @@
-"""Classical baselines — the number the learned policy has to beat.
+"""Classical baselines — the number any learned model has to beat.
 
-Built before the agent on purpose: without a tuned baseline a null result in
-Phase 6 means nothing, and a strawman makes the whole comparison worthless.
+Built before the learned models on purpose: without a tuned baseline a null
+result means nothing, and a strawman makes the whole comparison worthless.
 """
 
 from src.baselines.always_quiet import AlwaysQuiet

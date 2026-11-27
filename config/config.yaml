@@ -580,39 +580,6 @@ decision:
   actions: [WAIT, FLAG]
   lead_time_unit: trading_hours    # never wall-clock — most 8-Ks land after the close
 
-reward:
-  r_correct_flag: 1.0
-  r_early_bonus: 0.5               # scaled by remaining trading hours to t0
-  r_false_alarm: -2.0
-  # CHANGED -0.02 -> -0.005 on 2026-09-04 (P6-04), after the first real training
-  # run flagged on 94% of steps. Not a tuning tweak — the old value flattened
-  # the reward landscape, which `python -m src.rl.monitor --sweep` shows:
-  #
-  #   r_wait   wait/window   always-FLAG   always-WAIT     gap
-  #   -0.020       -0.960       -1.1250       -1.0850    0.0400   <- flat
-  #   -0.005       -0.240       -1.1250       -0.3650    0.7600
-  #
-  # At -0.02, sitting out a 48-bar window cost -0.96 against a -2.0 false
-  # alarm: 48% of being wrong. The two degenerate strategies then paid within
-  # 0.04 of each other — less than PPO's batch-to-batch noise — so an agent
-  # that cannot yet discriminate is INDIFFERENT between flagging everything and
-  # flagging nothing, and drifts to whichever its parameters happen to favour.
-  # At a 0.46% evaluation base rate the default when uncertain must be WAIT.
-  # -0.005 costs an eighth of a false alarm per window: waiting is not free,
-  # and it is clearly cheaper than being wrong. Derived, not guessed —
-  # `suggest_r_wait` states the criterion and a test pins that config follows it.
-  r_wait: -0.005
-  r_missed: -0.5
-  # Template-shaped reward (2026-10-15, the guide's "template, then reward
-  # accordingly"). A correct FLAG earns an extra
-  #     r_template_bonus * clip(template score / template_bonus_scale, 0, 1)
-  # so a hit made while the run-up matches a learned pre-filing pattern pays
-  # more. 0.0 = off, which keeps every published policy reproducible; the
-  # experiment runs set it on a copy of this config. Scale 3.0: the template
-  # score is ~N(0,1) on quiet bars, so a 3-sigma match earns the full bonus.
-  r_template_bonus: 0.0
-  template_bonus_scale: 3.0
-
 # ------------------------------------------------------------
 # Baselines — all four must be genuinely tuned (context.md §4)
 # ------------------------------------------------------------
@@ -718,7 +685,7 @@ baselines:
     # always_quiet already measures as the floor.
     min_wait_hours_grid: [0, 1, 2, 4, 8]
   cusum:
-    # Classical quickest-change-detection. Built BEFORE the learned agent so
+    # Classical quickest-change-detection. Built BEFORE any learned model so
     # there is a real number to beat, and so a null result means something.
     # OUTPUTS of P5-04's 42-point sweep on validation 2026-09-04 (work-log 53):
     # precision 0.08616 vs a 0.00461 floor = 18.7x, recall 0.532, median lead
@@ -791,11 +758,10 @@ baselines:
     #            because its negatives are matched on bar-of-session
     # length   - one decision window, decision.horizon_hours
     # clip     - inputs are z-scores and returns: centred, unbounded; clipped
-    #            like rl.obs_clip so one bad bar cannot dominate a batch
+    #            so one bad bar cannot dominate a batch
     # hidden   - 64: the labelled set is ~4,700 filings, so the smallest
     #            network that can hold a 48-bar summary, not a bigger one
-    # seeds    - five, every one reported (the RL agent swung 9.16x -> 0.00x
-    #            on its seed)
+    # seeds    - five, every one reported, so seed sensitivity is visible
     # inner_val_fraction - the LAST share of the TRAIN period, held out for
     #            early stopping only. Validation is never used to stop or tune
     # pretrain - next-bar volume_logz and range_z. warmup: the first steps of a
@@ -805,7 +771,7 @@ baselines:
     #            the metric scores. Negatives: quiet bars, 20 per positive,
     #            drawn to match the positives' bar-of-session mix exactly, so
     #            the clock is worth nothing to the loss
-    # runs_dir - under data/, gitignored, like the RL runs
+    # runs_dir - under data/, gitignored
     channels: [volume_logz, volume_tod_z, ret_rel_1h, range_z, candle_body,
                gap_open, volatility]
     length: 48
@@ -941,54 +907,30 @@ live:
     margin_days: 14
     alert_log: "live-log/alerts.csv"
     out: "similar-cases/similar_cases.csv"
-  # Learned policies scored live beside the two rule detectors. ADDED
-  # 2026-09-25, weeks after the rules started, so the RL series in the alert
-  # log starts later than theirs; compare detectors only over days all of them
-  # ran (filter on raised_utc).
-  #
-  # WHICH POLICY, AND WHY. p6-r2-s43 is the seed that was best on VALIDATION
-  # (precision at budget 0.0309, lift 6.7x, baseline-comparison-val-r2.csv),
-  # chosen on that basis alone — so the choice does not lean on the sealed
-  # test set, where it also came first among the seeds. The other four seeds
-  # sat near the random-noise floor and are not run: the offline finding is
-  # that RL is seed-unstable, and that finding stands whatever s43 does live.
-  #
-  # WHY THIS THRESHOLD. The policy's own rule, P(FLAG) >= 0.5, flags almost
-  # every hour. 0.994017 is the budget-implied cut on validation — the same
-  # way the rule detectors' thresholds were set — and on a dry run over the
-  # latest 72,000 stored bars it raised 954 alerts against the rules' 969 and
-  # 803, so all three spend a comparable alert budget.
-  #
-  # The files are COMMITTED under models/live/ rather than kept in data/runs/
-  # (gitignored): git's timestamp is what proves the policy was frozen before
-  # the bars it is scored on. sha256 is checked at load, so a swapped file
-  # fails the run instead of quietly changing the experiment.
-  policies:
-    - run: models/live/p6-r2-s43
-      threshold: 0.994017
-      sha256: 4ad490cdad03403e5ce2600e5ea948f6ebdb44a28f25632d8e39be0b226fc6a0
   # FootprintNet scored live beside the others. ADDED 2026-10-23, so its
   # series starts later again: compare detectors only over days all of them
   # ran (filter on raised_utc).
   #
   # WHICH RUN, AND WHY. s46-pretrained had the best precision at budget on
   # VALIDATION among the ten detect runs (all slice, all hours, news-adjusted
-  # t0: 0.0408, lift 8.8x, data/processed/footprint-net/val/comparison.csv),
-  # the same rule that picked the live RL policy. The holdout played no part.
+  # t0: 0.0408, lift 8.8x, data/processed/footprint-net/val/comparison.csv).
+  # The holdout played no part.
   #
   # WHY THIS THRESHOLD. The score is a logit with no natural cut; 1.685717 is
   # its budget-implied cut on that same validation table, the way every other
   # live threshold was set. A dry run over the latest 72,000 stored bars
-  # (to 2026-10-16, earnings season) raised 3,566 alerts against cusum 1,362,
-  # volume_zscore 1,613 and the policy 1,930 — about twice the others, mostly
+  # (to 2026-10-16, earnings season) raised 3,566 alerts against cusum 1,362
+  # and volume_zscore 1,613 — about twice the others, mostly
   # in the last four bars of the session, where the clock helps it. Recorded,
   # not tuned away: moving the cut on live bars would undo the pre-registration.
   #
   # It reads technical features (features.technical on for its own frame
   # only) and the 47 bars before each scored hour, so a live hour gets the
   # same full 48-bar window training did; the other detectors' frame is
-  # unchanged. model.pt is committed under models/live/ for the same reason
-  # as the policy, and sha256 is checked at load.
+  # unchanged. model.pt is committed under models/live/ rather than kept in
+  # data/runs/ (gitignored): git's timestamp is what proves the model was
+  # frozen before the bars it is scored on. sha256 is checked at load, so a
+  # swapped file fails the run instead of quietly changing the experiment.
   footprint:
     - run: models/live/footprint-s46-pretrained
       threshold: 1.6857165098190308
@@ -1039,7 +981,7 @@ live:
       - "risks, uncertainties"
   # On-demand plain-language summary of an 8-K, written by an LLM on Groq
   # when a user clicks "Generate summary" in the dashboard (src/live/summaries).
-  # DISPLAY ONLY, after the filing is public: no detector, feature, reward or
+  # DISPLAY ONLY, after the filing is public: no detector, feature or
   # label reads it (the item codes stay the labels). Each summary is saved
   # once as data/summaries/<accession>.json and served from there afterwards.
   summaries:
@@ -1117,52 +1059,13 @@ live:
         known, so they are not forecasts.
 
 # ------------------------------------------------------------
-# Reinforcement learning (Phase 6) — the stopping policy
-# ------------------------------------------------------------
-rl:
-  # Episode order and every stochastic component. Recorded so a run can be
-  # reproduced from the seed alone, which P6-03's done-when requires.
-  seed: 42
-  # Observations are z-scores and returns, so they are centred but unbounded:
-  # the frozen snapshot holds bars whose volume_z runs to tens of sigma. A
-  # single such bar should not destabilise a network's first layer. Applied
-  # AFTER NaN->0, so the neutral sentinel is never clipped away.
-  obs_clip: 10.0
-
-  # --- training (P6-03) ---
-  algo: PPO                 # discrete two-action space, short episodes, a
-                            # terminal-dominated reward — PPO's shape. DQN was
-                            # rejected on REPRODUCIBILITY grounds, not
-                            # performance: its replay buffer and epsilon
-                            # schedule add two more stateful things to seed and
-                            # record. See impl/P6-03.
-  total_timesteps: 300000
-  n_envs: 4
-  net_arch: [64, 64]        # 11 inputs; deeper buys nothing here
-  learning_rate: 0.0003
-  n_steps: 512
-  batch_size: 256
-  # 1.0, NOT the usual 0.99. Over a 48-step episode 0.99 multiplies a terminal
-  # reward by 0.62, making an early flag worth more than a late one — a second,
-  # UNSTATED preference for flagging early, stacked on top of r_early_bonus
-  # which already says exactly that and is visible where it can be argued with.
-  # Episodes are short and finite, so undiscounted returns are well defined and
-  # there is no convergence reason to discount.
-  gamma: 1.0
-  # The observation is 11 floats and the net is two small layers; at that size
-  # GPU kernel-launch overhead dominates and CPU is usually faster, which SB3
-  # warns about directly. Set to "cuda" on a machine that can see the card.
-  device: cpu
-  runs_dir: data/runs
-
-# ------------------------------------------------------------
 # Evaluation — decide the headline metric FIRST (review §7.4)
 # ------------------------------------------------------------
 eval:
   # Precision at a fixed alert budget is the headline number. Plain accuracy is
   # meaningless here: the base rate is ~0.3% and "nothing coming" scores 99.7%.
   alert_budget_per_stock_per_month: 2
-  report_action_distribution: true # guards against a degenerate always-wait policy
+  report_action_distribution: true # guards against a degenerate always-wait detector
   split_by: [scheduled, unscheduled, item_code]
   calibration: [brier, ece]
   # Bins for the reliability curve and ECE. Ten is the common default: enough
@@ -1307,7 +1210,6 @@ dashboard:
     ticker_prior: Stocks that file often
     volume_zscore: Simple volume rule
     cusum: Change-detection rule
-    rl_policy: Learned WAIT/FLAG policy
     footprint_pretrained: FootprintNet (our model)
   # Width of the interval drawn around every live hit rate (Wilson score).
   rate_interval: 0.95

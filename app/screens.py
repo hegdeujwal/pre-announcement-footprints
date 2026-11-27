@@ -300,11 +300,10 @@ def alerts_today() -> None:
                  "no alert in this log carries a usable threshold")
         st.caption(f"**Strength bands come from the observed distribution**, "
                    f"not round numbers: across the {ui.num(dist['n'])} logged "
-                   f"rule-detector alerts, {where}. A learned policy's alert "
-                   f"is shown as *Policy flag* instead — its score is a "
-                   f"probability pressed against 1.0, not a multiple of a "
-                   f"rule — and FootprintNet's as *Model flag*, its score "
-                   f"being a logit. Extreme ≥10×, Strong ≥4×, Elevated ≥2×. "
+                   f"rule-detector alerts, {where}. FootprintNet's alerts "
+                   f"are shown as *Model flag* instead, its score being a "
+                   f"logit rather than a multiple of a rule. "
+                   f"Extreme ≥10×, Strong ≥4×, Elevated ≥2×. "
                    f"Select a row above to open it.")
 
     # Rule 1 names four reasons. Two of them are not always available, and
@@ -393,7 +392,7 @@ def ticker_detail() -> None:
             f"{words} — {ui.times(mult)} threshold" if mult == mult else
             f"{words} — FootprintNet's logit {row['score']:.2f}, cut "
             f"{row['threshold']:.2f}" if ui.is_model(row["detector"]) else
-            f"{words} — a learned policy's P(FLAG), not a multiple of a rule")
+            words)
     ui.stat(s[2], "Flagged", dt.datetime.fromtimestamp(
         int(flagged), dt.timezone.utc).strftime("%d %b %H:%M"), ui.utc(flagged))
     hours = data.window_hours()

@@ -159,7 +159,7 @@ class PatternTemplate(Baseline):
     def score(self, frame: pd.DataFrame, by: str = "ticker") -> pd.Series:
         """Score every row. `by="ticker"` is the live/evaluation shape: an
         hour's stretch is the stock's own preceding bars. `by="window_id"`
-        keeps each stretch inside its own window — what the RL reward needs,
+        keeps each stretch inside its own window — what sampled training needs,
         because sampled training windows of one stock can sit weeks apart and
         must not borrow each other's bars."""
         if self.mu0 is None:

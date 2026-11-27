@@ -169,7 +169,7 @@ CREATE TABLE IF NOT EXISTS alerts (
   ts_utc INTEGER NOT NULL,       -- the BAR the alert fired on
   raised_utc INTEGER NOT NULL,   -- when the monitor actually noticed
   ticker TEXT NOT NULL,
-  detector TEXT NOT NULL,        -- 'cusum', 'volume_zscore', 'rl_policy[s43]'
+  detector TEXT NOT NULL,        -- 'cusum', 'volume_zscore', 'footprint_pretrained[s46]'
   score REAL NOT NULL,
   threshold REAL NOT NULL,       -- the tuned cut it was judged against
   features TEXT NOT NULL,        -- JSON: the values that triggered it

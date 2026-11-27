@@ -3,9 +3,8 @@
 # Runs after the US close on each trading day and, in one pass:
 #   1. fetches the price bars that appeared since the last run (yfinance),
 #   2. fetches 8-K filings accepted since the last one on record (SEC EDGAR),
-#   3. scores the new bars with the tuned detectors — the two rules, from
-#      2026-09-25 the frozen RL policy in models/live/ (config live.policies),
-#      and from 2026-10-23 frozen FootprintNet (config live.footprint),
+#   3. scores the new bars with the tuned detectors — the two rules and,
+#      from 2026-10-23, frozen FootprintNet (config live.footprint),
 #   4. appends any alerts to the log,
 #   5. backfills outcomes for alerts whose 48-hour window has now elapsed,
 #   6. commits the log, and the outcomes graded so far, back to this
@@ -208,7 +207,7 @@ jobs:
       - name: Install dependencies
         # Only what the monitor needs — the dashboard stack is heavy and not
         # on this path, so `requirements.txt` is deliberately not installed
-        # wholesale. The RL stack IS needed since the policy joined the run.
+        # wholesale.
         #
         # PINNED, and the versions must match `requirements.txt`. Everything
         # else in this project was pinned on 2026-09-08 for reproducibility;
@@ -228,14 +227,11 @@ jobs:
             yfinance==1.5.2 \
             exchange-calendars==4.13.2 \
             python-dotenv==1.2.2
-          # The learned policy (config live.policies), scored beside the rules
-          # since 2026-09-25. CPU-only torch from PyTorch's own index: the
-          # default wheel bundles CUDA, several GB this job never uses, and
-          # the policy is two 64-unit layers. Versions match requirements.txt
-          # and the policy's manifest. FootprintNet (config live.footprint)
-          # needs nothing more than torch.
+          # FootprintNet (config live.footprint), scored beside the rules
+          # since 2026-10-23. CPU-only torch from PyTorch's own index: the
+          # default wheel bundles CUDA, several GB this job never uses. The
+          # version matches requirements.txt.
           pip install torch==2.13.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install gymnasium==1.3.0 stable-baselines3==2.9.0
 
       # The database is a CACHE. Everything in it can be rebuilt: bars from
       # yfinance, filings from EDGAR. The alert log is the one thing that
@@ -307,6 +303,17 @@ jobs:
           print('restored', import_outcomes_csv(conn, 'live-log/outcomes.csv'), 'outcome rows')
           "
           fi
+          # A cached database can still hold a retired detector's rows (the RL
+          # policy, removed 2026-11-27). Left there, the export below would
+          # write them back into the committed log. Only detectors that are
+          # neither configured nor in the committed log are dropped.
+          python -c "
+          from src import db
+          from src.live import drop_retired, live_detector_names
+          from src.utils.config import load_config
+          cfg = load_config(); conn = db.get_conn(cfg['paths']['db'])
+          print('dropped retired detectors:', drop_retired(conn, 'live-log/alerts.csv', live_detector_names(cfg)) or 'none')
+          "
 
       - name: Run the monitor
         # No --max-tickers: the whole 1,500-company universe is scanned. The

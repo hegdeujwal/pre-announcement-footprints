@@ -327,6 +327,33 @@ def import_csv(conn, path) -> int:
     return inserted
 
 
+def drop_retired(conn, path, live: set[str]) -> dict[str, int]:
+    """Delete a retired detector's rows from the database. Returns {name: rows}.
+
+    A detector is retired when it is neither configured to run (`live`) nor
+    present in the committed log at `path`. Its rows can then only survive in
+    a cached database, and the next `export_csv` would write them straight
+    back into the record that deliberately no longer holds them. Rows of a
+    configured detector, or of any detector the committed log holds, are never
+    touched, so this cannot shrink the record — the shrink guard still sees
+    every row it protects. The detector's graded outcomes go with it.
+    """
+    from pathlib import Path
+
+    if not Path(path).exists():
+        return {}
+    keep = set(live) | set(csv_detector_counts(path))
+    stored = [r[0] for r in conn.execute("SELECT DISTINCT detector FROM alerts")]
+    dropped = {}
+    for name in sorted(set(stored) - keep):
+        conn.execute("DELETE FROM alert_outcomes WHERE alert_id IN "
+                     "(SELECT alert_id FROM alerts WHERE detector = ?)", (name,))
+        dropped[name] = conn.execute("DELETE FROM alerts WHERE detector = ?",
+                                     (name,)).rowcount
+    conn.commit()
+    return dropped
+
+
 def main() -> None:
     from src import db
 

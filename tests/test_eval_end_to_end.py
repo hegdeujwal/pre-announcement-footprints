@@ -73,7 +73,8 @@ def test_full_chain_runs_and_renders(frame) -> None:
 def test_the_metric_predates_every_model() -> None:
     """RETIRED as an emptiness check on 2026-09-04, exactly as planned.
 
-    This assertion used to require `src/baselines/` and `src/rl/` to be empty —
+    This assertion used to require `src/baselines/` and `src/rl/` (the RL
+    policy, removed 2026-11-27) to be empty —
     machine-checked proof that the whole evaluation block was written before any
     model existed, so the headline metric could not be chosen after seeing which
     one flattered a result. Its own docstring anticipated the end: *"Phase 5 will
@@ -114,7 +115,7 @@ def test_eval_does_not_import_models_network_or_db() -> None:
     downstream of the models and never reaches back, and it never touches the
     network or the database. Keeps holding after Phase 5.
     """
-    forbidden = {"src.baselines", "src.rl", "src.pipeline", "src.db",
+    forbidden = {"src.baselines", "src.pipeline", "src.db",
                  "sqlite3", "requests", "yfinance", "finnhub"}
     for path in (REPO / "src" / "eval").glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))

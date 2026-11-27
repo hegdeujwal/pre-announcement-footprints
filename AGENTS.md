@@ -34,7 +34,9 @@ work from. To recreate it, ask.
 1. **Do not change the architecture** without explicit user approval. Frozen
    decisions: SQLite storage; SEC 8-K item codes as free labels; hourly
    decision steps; a two-action stopping problem (WAIT / FLAG); classical
-   baselines built *before* the learned policy.
+   baselines built *before* any learned model. The RL stopping policy was
+   removed on 2026-11-27 with the user's approval (unstable across seeds and
+   no better than CUSUM); do not reintroduce it without asking.
 2. **Work phase by phase** (plan §9). Do not start a phase until the previous
    phase's acceptance criteria pass.
 3. **All timestamps in UTC everywhere.** Store epoch seconds in SQLite; convert
@@ -65,8 +67,8 @@ work from. To recreate it, ask.
 
 ## Repo conventions
 
-- Layout is fixed (`src/collectors`, `src/pipeline`, `src/baselines`, `src/rl`,
-  `src/eval`, `src/utils`, `app/`, `tests/`). New code goes in the module the
+- Layout is fixed (`src/collectors`, `src/pipeline`, `src/baselines`,
+  `src/live`, `src/eval`, `src/utils`, `app/`, `tests/`). New code goes in the module the
   plan assigns it to.
 - Collectors are runnable as modules: `python -m src.collectors.<name> [args]`.
 - SQLite schema lives in `src/db.py`. Writes are idempotent upserts — re-running
