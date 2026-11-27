@@ -1211,6 +1211,20 @@ dashboard:
     volume_zscore: Simple volume rule
     cusum: Change-detection rule
     footprint_pretrained: FootprintNet (our model)
+  # Display time zones. Stored times stay UTC (AGENTS.md rule 3); these are
+  # applied at display only. Primary is the market's own clock, secondary is
+  # the reader's — shown smaller beside it.
+  timezones:
+    primary: {label: ET, tz: America/New_York}
+    secondary: {label: IST, tz: Asia/Kolkata}
+  # Company names for display, exported from the companies table so a fresh
+  # clone (no database) still shows names rather than bare tickers.
+  company_names: app/assets/company_names.csv
+  # Company logo image, loaded by the viewer's browser; {ticker} is filled
+  # in. Empty string = initials badge only. A missing logo falls back to it.
+  logo_url: "https://financialmodelingprep.com/image-stock/{ticker}.png"
+  # Headlines shown before the rest fold into "more news".
+  news_preview: 3
   # Width of the interval drawn around every live hit rate (Wilson score).
   rate_interval: 0.95
   # A week enters the weekly live-rate chart only with at least this many

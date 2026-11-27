@@ -13,6 +13,7 @@ every displayed time — happens at the point of display, never here.
 from __future__ import annotations
 
 import json
+import re
 from contextlib import closing
 from pathlib import Path
 
@@ -31,7 +32,7 @@ QUARANTINE_LOG = REPO / "live-log" / "quarantine.csv"
 EXCERPT_LOG = REPO / "live-log" / "filing_excerpts.csv"
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def config() -> dict:
     return load_config()
 
@@ -81,7 +82,7 @@ def window_hours() -> int:
     return int((config().get("live") or {}).get("outcome_window_hours", 48))
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def answerable_edge() -> int | None:
     """The newest instant at which an alert's window can close and be graded.
 
@@ -109,7 +110,7 @@ def answerable_edge() -> int | None:
 # --------------------------------------------------------------------------
 # alerts
 # --------------------------------------------------------------------------
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def alerts() -> pd.DataFrame:
     """The live alert log, with its features unpacked into columns.
 
@@ -174,7 +175,7 @@ def incidents() -> list[dict]:
             for inc in incident_ranges(config())]
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def quarantine() -> pd.DataFrame:
     """Sessions the live volume check removed instead of scoring."""
     if not QUARANTINE_LOG.exists():
@@ -206,7 +207,7 @@ def _db_outcomes() -> pd.DataFrame:
         return pd.DataFrame(columns=_OUTCOME_COLS)
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def outcomes() -> pd.DataFrame:
     """Graded outcomes: did a filing follow within the window?
 
@@ -281,7 +282,7 @@ def _outcome_states(df: pd.DataFrame) -> pd.Series:
     return state
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def alerts_with_outcomes() -> pd.DataFrame:
     a, o = alerts(), outcomes()
     if a.empty:
@@ -514,7 +515,7 @@ def alert_clusters(df: pd.DataFrame, gap_hours: int | None = None) -> dict:
 # --------------------------------------------------------------------------
 # the alert budget — UI-context.md rules 5 and 6
 # --------------------------------------------------------------------------
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def universe_size() -> int | None:
     """How many companies are in the universe, or None if there is no database.
 
@@ -577,7 +578,7 @@ def budget_line(df: pd.DataFrame) -> dict:
 # --------------------------------------------------------------------------
 # per-ticker detail
 # --------------------------------------------------------------------------
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def bars(ticker: str, lo_utc: int, hi_utc: int) -> pd.DataFrame:
     cfg = config()
     if not db_present():
@@ -591,20 +592,20 @@ def bars(ticker: str, lo_utc: int, hi_utc: int) -> pd.DataFrame:
             conn, params=(ticker, cfg["market"]["interval"], lo_utc, hi_utc))
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def news(ticker: str, lo_utc: int, hi_utc: int) -> pd.DataFrame:
     if not db_present():
         return pd.DataFrame(columns=["published_utc", "title", "source_name",
-                                     "source_tier"])
+                                     "source_tier", "url"])
     with _conn() as conn:
         return pd.read_sql_query(
-            "SELECT published_utc, title, source_name, source_tier FROM news "
+            "SELECT published_utc, title, source_name, source_tier, url FROM news "
             "WHERE ticker = ? AND published_utc BETWEEN ? AND ? "
             "ORDER BY published_utc DESC",
             conn, params=(ticker, lo_utc, hi_utc))
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def news_through() -> int | None:
     """The newest article time held locally, or None.
 
@@ -620,7 +621,7 @@ def news_through() -> int | None:
     return int(row[0]) if row and row[0] is not None else None
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def item_labels(items) -> str:
     """'5.02,7.01,9.01' -> '5.02 director or officer change · 7.01 …'.
 
@@ -635,7 +636,7 @@ def item_labels(items) -> str:
     return " · ".join(f"{c} {names[c]}" if c in names else c for c in codes)
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def filing_excerpts() -> pd.DataFrame:
     """What each followed filing announced, quoted from it (src/live/excerpts).
 
@@ -689,7 +690,7 @@ def filing(accession_no) -> dict | None:
     return dict(zip(("cik", "primary_doc", "items", "ticker", "acceptance_utc"), row))
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, show_spinner=False)
 def saved_summary(accession_no: str) -> dict | None:
     """A filing's LLM summary if one was generated (src/live/summaries).
 
@@ -767,7 +768,7 @@ def rates_by(df: pd.DataFrame, key: pd.Series) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def _similar_cases() -> pd.DataFrame:
     # Item codes as text: read as numbers, "1.10" would come back as 1.1.
     name = config()["live"]["similar_cases"]["out"]
@@ -797,7 +798,7 @@ def event_study() -> pd.DataFrame:
 # --------------------------------------------------------------------------
 # evaluation tables
 # --------------------------------------------------------------------------
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def comparison(name: str) -> pd.DataFrame:
     """A result table: the committed copy in `paths.results` first.
 
@@ -811,3 +812,70 @@ def comparison(name: str) -> pd.DataFrame:
         if path.exists():
             return pd.read_csv(path)
     return pd.DataFrame()
+
+
+# --------------------------------------------------------------------------
+# company names and logos — display only
+# --------------------------------------------------------------------------
+#: Legal-form endings dropped from a display name: "Apple Inc." → "Apple".
+_LEGAL = re.compile(
+    r"[,\s]+(inc|incorporated|corp|corporation|co|company|ltd|limited|plc|"
+    r"llc|l\.?p|n\.?v|s\.?a|ag|se)\.?$", re.I)
+_STATE = re.compile(r"\s*/[a-z]{2,3}/?\s*$", re.I)
+
+
+def pretty_name(raw) -> str | None:
+    """An SEC registrant name made readable: "NVIDIA CORP" → "Nvidia"."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    name = _STATE.sub("", raw.strip())
+    for _ in range(2):
+        name = _LEGAL.sub("", name).strip(" ,&")
+    if name.isupper():
+        words = []
+        for w in name.split():
+            # Keep acronyms: short tokens with no vowel (CVS) or with "&" (AT&T).
+            keep = "&" in w or (len(w) <= 4 and not re.search(r"[AEIOU]", w))
+            words.append(w if keep else w.capitalize())
+        name = re.sub(r"\s+Com$", ".com", " ".join(words))
+    return name or None
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def company_names() -> dict:
+    """ticker → display name. Database first, committed asset as fallback."""
+    raw = pd.DataFrame(columns=["ticker", "name"])
+    if db_present():
+        with _conn() as conn:
+            raw = pd.read_sql_query(
+                "SELECT ticker, MIN(name) AS name FROM companies "
+                "WHERE name IS NOT NULL GROUP BY ticker", conn)
+    if raw.empty:
+        path = REPO / config()["dashboard"]["company_names"]
+        if path.exists():
+            raw = pd.read_csv(path, keep_default_na=False)
+    return {t: n for t, n in zip(raw["ticker"], raw["name"].map(pretty_name)) if n}
+
+
+def company(ticker: str) -> str:
+    """The display name for a ticker, or the ticker itself when unknown."""
+    return company_names().get(ticker, ticker)
+
+
+def logo_url(ticker: str) -> str | None:
+    tpl = config()["dashboard"].get("logo_url") or ""
+    return tpl.format(ticker=ticker) if tpl and ticker else None
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def bars_through() -> int | None:
+    """The newest hourly bar held locally, or None without a database.
+
+    The live monitor runs on another machine and commits only its logs, so
+    alerts after this point have no local chart.
+    """
+    if not db_present():
+        return None
+    with _conn() as conn:
+        row = conn.execute("SELECT MAX(ts_utc) FROM bars").fetchone()
+    return int(row[0]) if row and row[0] is not None else None

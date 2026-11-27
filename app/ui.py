@@ -1,24 +1,13 @@
-"""Shared UI helpers, and the place `UI-context.md`'s binding rules live.
+"""Design system and binding-rule helpers for the dashboard.
 
-ON STYLING — a correction, recorded because it was an instructive mistake.
+DESIGN LANGUAGE. One fixed light theme, set in `.streamlit/config.toml`
+(colours, Inter / JetBrains Mono, radius). Because the theme is fixed, the
+colours below are chosen against a known background — the earlier dark-mode
+breakage came from hardcoding colour in an *unthemed* app, which this no
+longer is. Every screen builds from the components here, so spacing, type and
+colour stay consistent.
 
-An earlier version of this file hardcoded a light palette: white panels, near
--black headings, fixed greys. It looked acceptable in a light browser and was
-close to unreadable in a dark one — the title rendered near-black on a
-near-black page, and a wall of white cards glared out of a dark background.
-Streamlit follows the viewer's system preference and this project sets no
-theme, so roughly half of all viewers got the broken version. The lesson is
-narrow and worth keeping: **do not hardcode colour in a themed app.**
-
-So colour is now Streamlit's, entirely. What is left here is a handful of
-layout rules — spacing, table density — that hold in either theme, plus the
-formatting and rule helpers below. Native components (`st.metric`,
-`st.dataframe`, bordered containers) carry the look, which is also what
-`UI-context.md` asked for when it said "default theme, no custom CSS".
-
-THE BINDING RULES. Several exist because breaking one would misrepresent a
-result rather than merely look untidy, so they are functions here instead of
-prose each screen has to remember:
+THE BINDING RULES (`UI-context.md`), kept as functions rather than prose:
 
   rule 2  `footprint`, never "insider trading", never an implied person
   rule 5  never plain accuracy; the headline is precision at the alert budget
@@ -29,6 +18,8 @@ prose each screen has to remember:
 from __future__ import annotations
 
 import datetime as dt
+import html
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -36,52 +27,146 @@ import streamlit as st
 
 from src.utils.timeutils import is_market_open
 
+# --------------------------------------------------------------------------
+# palette — one meaning per colour
+# --------------------------------------------------------------------------
+INK = "#141A2E"
+MUTED = "#6B7385"
+LINE = "#E3E6EE"
+SURFACE = "#FFFFFF"
+PRIMARY = "#3F51D9"
+#: Unscheduled (the headline) and scheduled — the slice colours on charts.
+SERIES = PRIMARY
+SCHED = "#12A594"
+#: Alert severity — the flagged-hour marker and the strength badges.
+MARKER = "#E8590C"
+CONTROL = "#9AA3B5"
+DIM = "#CBD1DD"
+BAND = "rgba(63,81,217,.10)"
+GRID = "rgba(20,26,46,.07)"
+
+#: Strength band → (text colour, background) for badges.
+_BAND_COLOURS = {
+    "extreme": ("#B42318", "#FEE4E2"),
+    "strong": ("#C4320A", "#FFEAD5"),
+    "elevated": ("#B54708", "#FEF0C7"),
+    "marginal": ("#475467", "#EEF0F4"),
+    "model": ("#5925DC", "#EBE9FE"),
+}
+
 DISCLAIMER = (
     "Research prototype — not investment advice, and not evidence of "
-    "wrongdoing. This detects a **footprint** in public price and volume data: "
-    "unusual trading ahead of a disclosure, which has innocent explanations "
-    "such as index rebalancing, an analyst note, or a fund unwinding a "
-    "position. It does not identify a person, a fund, or an intent."
+    "wrongdoing. A **footprint** is unusual public trading ahead of a "
+    "disclosure; it has innocent explanations and identifies no person, fund "
+    "or intent."
 )
 
-#: Severity bands, set from the OBSERVED distribution rather than round
-#: numbers. A "3x and above is critical" scale — the first thing tried —
-#: labelled every visible row "very strong" and carried no information at all.
-#: These edges put roughly the top few per cent, tenth and third of the log in
-#: the three upper bands, which is what makes a queue sortable by eye.
-#:
-#: The edges are deliberately FIXED rather than recomputed per render: a band
-#: that moved with the data would relabel yesterday's alert overnight, and an
-#: analyst working a queue needs "Strong" to mean the same thing on Tuesday as
-#: it did on Monday. `data.strength_distribution` reports where the log
-#: currently sits, and the caption on screen quotes it, so the two can be
-#: compared — if the distribution drifts far from these edges, that is a signal
-#: to revisit them deliberately, not a reason to float them.
+#: Severity bands, FIXED (not recomputed per render) so "Strong" means the same
+#: thing on Tuesday as on Monday. Set from the observed distribution of the
+#: rule detectors' score / threshold.
 _BANDS = [(10.0, "Extreme"), (4.0, "Strong"), (2.0, "Elevated"), (0.0, "Marginal")]
 
-#: Layout only — no colour, so it holds in either theme.
-_CSS = """
+#: The brand mark: rising volume bars, the last one a spike in the severity
+#: colour — the footprint before the news.
+LOGO_SVG = (
+    '<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">'
+    f'<rect width="32" height="32" rx="8" fill="{PRIMARY}"/>'
+    '<rect x="7" y="17" width="3.6" height="8" rx="1.2" fill="#fff" opacity=".55"/>'
+    '<rect x="12.4" y="14" width="3.6" height="11" rx="1.2" fill="#fff" opacity=".75"/>'
+    '<rect x="17.8" y="15.5" width="3.6" height="9.5" rx="1.2" fill="#fff" opacity=".9"/>'
+    f'<rect x="23.2" y="7" width="3.6" height="18" rx="1.2" fill="{MARKER}"/>'
+    '</svg>')
+
+_CSS = f"""
 <style>
-  .block-container { padding-top: 2.4rem; padding-bottom: 3rem; max-width: 1400px; }
-  h1 { font-size: 1.5rem !important; font-weight: 640 !important;
-       letter-spacing: -.012em; }
-  h2 { font-size: 1.05rem !important; font-weight: 620 !important;
-       margin-top: 1.6rem !important; }
-  h3 { font-size: .92rem !important; font-weight: 620 !important; }
-  [data-testid="stMetricValue"] { font-size: 1.28rem; }
-  [data-testid="stMetricLabel"] { font-size: .72rem; text-transform: uppercase;
-                                  letter-spacing: .06em; opacity: .75; }
-  hr { margin: 1.1rem 0; }
+  /* Chrome: no sidebar, no default header — navigation lives in the top bar. */
+  [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
+  [data-testid="stSidebarCollapseButton"] {{ display: none !important; }}
+  header[data-testid="stHeader"] {{ background: transparent; height: 0; }}
+  .block-container {{ padding-top: 1.1rem !important; padding-bottom: 2.5rem;
+                      max-width: 1320px; }}
+  h1 {{ font-size: 1.55rem !important; letter-spacing: -.02em; }}
+  h2 {{ font-size: 1.12rem !important; letter-spacing: -.01em;
+        margin-top: 1.4rem !important; }}
+  h3 {{ font-size: .98rem !important; }}
+
+  /* Top bar */
+  .fp-top {{ display:flex; align-items:center; justify-content:space-between;
+             gap:1rem; flex-wrap:wrap; padding:.2rem 0 .7rem 0; }}
+  .fp-brand {{ display:flex; align-items:center; gap:.65rem; }}
+  .fp-word {{ font-weight:700; font-size:1.08rem; color:{INK};
+              letter-spacing:-.015em; line-height:1.1; }}
+  .fp-tag {{ font-size:.74rem; color:{MUTED}; line-height:1.2; }}
+  .fp-clock {{ display:flex; align-items:center; gap:.6rem; font-size:.8rem;
+               color:{MUTED}; flex-wrap:wrap; }}
+  .fp-clock b {{ color:{INK}; font-weight:600; }}
+
+  /* Navigation: the keyed radio, restyled as tabs. */
+  .st-key-nav [role="radiogroup"] {{ gap:.25rem; border-bottom:1px solid {LINE};
+                                     width:100%; flex-wrap:wrap; }}
+  .st-key-nav label {{ padding:.5rem .9rem .55rem .9rem; margin:0 !important;
+                       border-bottom:2px solid transparent; cursor:pointer; }}
+  .st-key-nav [data-testid="stRadioOption"] div:has(+ [data-testid="stMarkdownContainer"]) {{ display:none !important; }}
+  .modebar-container {{ display:none !important; }}
+  .st-key-nav label p {{ font-weight:550; color:{MUTED}; font-size:.9rem; }}
+  .st-key-nav [data-selected="true"] {{ border-bottom-color:{PRIMARY} !important; }}
+  .st-key-nav [data-selected="true"] p {{ color:{INK} !important; }}
+  .st-key-nav {{ margin-bottom:.6rem; }}
+
+  /* Cards: metrics and keyed containers. */
+  [data-testid="stMetric"] {{ background:{SURFACE}; border:1px solid {LINE};
+                              border-radius:12px; padding:.8rem 1rem; }}
+  [data-testid="stMetricLabel"] p {{ font-size:.74rem; color:{MUTED};
+                                     font-weight:550; }}
+  [class*="st-key-card"] {{ background:{SURFACE}; border:1px solid {LINE};
+                            border-radius:14px; padding:1rem 1.15rem; }}
+  [data-testid="stExpander"] details {{ background:{SURFACE}; border-radius:12px; }}
+  [data-testid="stCaptionContainer"] {{ color:{MUTED}; }}
+
+  /* Pieces */
+  .fp-pill {{ display:inline-block; padding:.12rem .55rem; border-radius:999px;
+              font-size:.74rem; font-weight:600; line-height:1.5;
+              white-space:nowrap; }}
+  .fp-sub {{ color:{MUTED}; font-size:.8rem; }}
+  .fp-mono {{ font-family:"JetBrains Mono", ui-monospace, monospace; }}
+  .fp-co {{ display:flex; align-items:center; gap:.8rem; }}
+  .fp-logo {{ width:44px; height:44px; border-radius:10px; border:1px solid {LINE};
+              background:#fff; object-fit:contain; padding:4px; }}
+  .fp-avatar {{ width:44px; height:44px; border-radius:10px; display:flex;
+                align-items:center; justify-content:center; font-weight:700;
+                color:#fff; font-size:.95rem; flex:none; }}
+  .fp-name {{ font-size:1.3rem; font-weight:700; color:{INK};
+              letter-spacing:-.02em; line-height:1.15; }}
+  .fp-ind {{ background:{SURFACE}; border:1px solid {LINE}; border-radius:12px;
+             padding:.85rem 1rem; height:100%; }}
+  .fp-ind .k {{ font-size:.74rem; color:{MUTED}; font-weight:550; }}
+  .fp-ind .v {{ font-size:1.45rem; font-weight:700; color:{INK};
+                letter-spacing:-.02em; margin:.1rem 0 .15rem 0; }}
+  .fp-ind .n {{ font-size:.76rem; color:{MUTED}; min-height:1.1rem; }}
+  .fp-gauge {{ position:relative; height:6px; border-radius:6px;
+               background:linear-gradient(90deg,#E9ECF3 0%,#E9ECF3 70%,
+                 #FDE2CF 90%,#FBC7A6 100%); margin:.55rem 0 .2rem 0; }}
+  .fp-gauge i {{ position:absolute; top:-4px; width:3px; height:14px;
+                 border-radius:2px; background:{INK}; }}
+  .fp-news {{ padding:.6rem 0; border-bottom:1px solid {LINE}; }}
+  .fp-news:last-child {{ border-bottom:0; }}
+  .fp-news a {{ color:{INK}; font-weight:550; text-decoration:none; }}
+  .fp-news a:hover {{ color:{PRIMARY}; }}
+  .fp-foot {{ margin-top:2rem; padding-top:.9rem; border-top:1px solid {LINE}; }}
+  .fp-meter {{ height:8px; border-radius:8px; background:#E9ECF3; overflow:hidden;
+               margin:.35rem 0 .25rem 0; }}
+  .fp-meter span {{ display:block; height:100%; background:{PRIMARY}; }}
 </style>
 """
 
 
 def inject_css() -> None:
-    st.markdown(_CSS, unsafe_allow_html=True)
+    # st.html, not st.markdown: markdown parsing mangled some selectors.
+    st.html(_CSS)
 
 
 # --------------------------------------------------------------------------
-# formatting — one way to render each kind of number
+# formatting
 # --------------------------------------------------------------------------
 def num(v, dp: int = 0) -> str:
     return "—" if v is None or pd.isna(v) else f"{v:,.{dp}f}"
@@ -91,39 +176,89 @@ def pct(v, dp: int = 2) -> str:
     return "—" if v is None or pd.isna(v) else f"{v * 100:.{dp}f}%"
 
 
-def utc(ts, with_market: bool = True) -> str:
-    """A timestamp as rule 7 requires: explicit UTC, and market state.
+def _zones() -> tuple[tuple[str, ZoneInfo], tuple[str, ZoneInfo]]:
+    from app import data
 
-    A bare "14:30" is a bug. The market flag is not decoration either — the
-    same move means something different inside a session and outside one.
+    z = data.config()["dashboard"]["timezones"]
+    return ((z["primary"]["label"], ZoneInfo(z["primary"]["tz"])),
+            (z["secondary"]["label"], ZoneInfo(z["secondary"]["tz"])))
+
+
+def _local(ts: int, zone: ZoneInfo) -> dt.datetime:
+    return dt.datetime.fromtimestamp(int(ts), dt.timezone.utc).astimezone(zone)
+
+
+def market_state(ts) -> str:
+    try:
+        return "market open" if is_market_open(int(ts)) else "market closed"
+    except Exception:
+        return ""
+
+
+def when(ts, with_market: bool = True) -> str:
+    """A time as a reader wants it: the market's clock first, theirs beside it.
+
+    "20 Nov 15:30 ET · 02:00 IST (+1d) · market open". Stored values stay UTC;
+    this converts at display only. The market flag is rule 7.
     """
     if ts is None or pd.isna(ts):
         return "—"
-    ts = int(ts)
-    out = dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    if with_market:
-        try:
-            out += " · market OPEN" if is_market_open(ts) else " · market closed"
-        except Exception:
-            pass
+    (pl, pz), (sl, sz) = _zones()
+    a, b = _local(ts, pz), _local(ts, sz)
+    shift = (b.date() - a.date()).days
+    out = (f"{a:%d %b %H:%M} {pl} · {b:%H:%M} {sl}"
+           + (f" ({shift:+d}d)" if shift else ""))
+    if with_market and (m := market_state(ts)):
+        out += f" · {m}"
     return out
 
 
-def short_utc(ts) -> str:
-    """Compact form for a dense table, where the column header carries "UTC"."""
+def when_parts(ts) -> tuple[str, str]:
+    """(primary, secondary) strings for a two-line or two-column display."""
+    if ts is None or pd.isna(ts):
+        return "—", "—"
+    (pl, pz), (sl, sz) = _zones()
+    a, b = _local(ts, pz), _local(ts, sz)
+    shift = (b.date() - a.date()).days
+    return (f"{a:%d %b %H:%M} {pl}",
+            f"{b:%H:%M} {sl}" + (f" {shift:+d}d" if shift else ""))
+
+
+def when_columns(ts: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """Vectorised `when_parts` for a whole column — a 50k-row log in one pass."""
+    (pl, pz), (sl, sz) = _zones()
+    t = pd.to_datetime(ts, unit="s", utc=True)
+    a, b = t.dt.tz_convert(pz), t.dt.tz_convert(sz)
+    shift = (b.dt.date - a.dt.date).map(lambda d: d.days if pd.notna(d) else 0)
+    first = a.dt.strftime(f"%d %b %H:%M {pl}")
+    second = b.dt.strftime(f"%H:%M {sl}") + shift.map(lambda d: f" {d:+d}d" if d else "")
+    return first.fillna("—"), second.fillna("—")
+
+
+def zone_label() -> str:
+    return _zones()[0][0]
+
+
+def utc(ts, with_market: bool = True) -> str:
+    """Explicit UTC, kept for logs and tooltips where the raw clock matters."""
     if ts is None or pd.isna(ts):
         return "—"
-    return dt.datetime.fromtimestamp(int(ts), dt.timezone.utc).strftime("%d %b %H:%M")
+    out = dt.datetime.fromtimestamp(int(ts), dt.timezone.utc).strftime(
+        "%Y-%m-%d %H:%M UTC")
+    if with_market and (m := market_state(ts)):
+        out += " · " + m.replace("open", "OPEN")
+    return out
 
 
 def times(mult: float) -> str:
-    """A multiple of threshold for display, or a dash when there is none."""
     return "—" if mult != mult else f"{mult:.1f}×"
 
 
+# --------------------------------------------------------------------------
+# strength — a multiple of threshold, never a probability
+# --------------------------------------------------------------------------
 def is_model(detector) -> bool:
-    """Is this alert from FootprintNet? Its score is a logit, which can sit
-    near or below zero, so a multiple of its threshold means nothing either."""
+    """FootprintNet's score is a logit, so a multiple of its cut means nothing."""
     return isinstance(detector, str) and detector.startswith("footprint_")
 
 
@@ -131,12 +266,8 @@ def strength(score: float, threshold: float,
              detector: str | None = None) -> tuple[str, str, float]:
     """(band key, words, multiple-of-threshold) for one alert.
 
-    Deliberately NOT called "confidence". These detectors emit scores that are
-    not probabilities — the evaluation contract says so, and only a baseline
-    claiming probabilities is scored by Brier or ECE. Presenting a raw CUSUM
-    statistic as "0.41 confident" would invent a calibration the number does
-    not have. The honest uncertainty figure is the measured hit rate, which
-    `honest_rate` renders beside it.
+    Not "confidence": these scores are not probabilities, so presenting one as
+    "0.41 confident" would invent a calibration the number does not have.
     """
     if is_model(detector):
         return "model", "Model flag", float("nan")
@@ -150,30 +281,95 @@ def strength(score: float, threshold: float,
 
 
 def honest_rate(split: dict, hours: int) -> str:
-    """The calibration line rule 8 asks for, split as rule 7 requires.
-
-    It takes the whole split rather than a pooled rate because a pooled rate is
-    the thing this project may not report. The unscheduled figure is stated
-    first and named as the headline: results announcements have dates published
-    weeks ahead, so an alert before one is the easy half, and quoting the
-    pooled number alone would let that half carry the claim.
-    """
+    """Rule 8's calibration line, unscheduled first, never pooled alone."""
     if not split["resolved"] or split["pooled"] is None:
         return (f"No alert has both a closed {hours}-hour window and an "
-                f"outcome recorded here, so there is no hit rate to quote. An "
-                f"empty figure is reported rather than a flattering one.")
+                f"outcome on record, so there is no hit rate to quote.")
     return (
         f"**{split['unscheduled']} of {split['resolved']}** graded alerts "
         f"({pct(split['unscheduled_rate'], 1)}) were followed by an "
-        f"**unscheduled** 8-K within {hours} hours — the number this project "
-        f"exists to produce. **{split['scheduled']}** "
-        f"({pct(split['scheduled_rate'], 1)}) were followed by a scheduled "
-        f"one, a results announcement whose date was published weeks ahead; "
-        f"an alert can be followed by both. Any 8-K at all, routine filings "
-        f"included, is {pct(split['pooled'], 1)}, which is why the figures "
-        f"are never reported as one number. The same graded columns feed "
-        f"`python -m src.eval.live_vs_chance`, so the two always agree. "
-        f"Alerts with no outcome recorded are excluded from every figure.")
+        f"**unscheduled** 8-K within {hours} hours (wall-clock); "
+        f"**{split['scheduled']}** ({pct(split['scheduled_rate'], 1)}) by a "
+        f"scheduled one. Any 8-K at all is {pct(split['pooled'], 1)} — never "
+        f"quoted as one number. Alerts with no outcome on record are excluded.")
+
+
+# --------------------------------------------------------------------------
+# components
+# --------------------------------------------------------------------------
+def topbar(data_through: int | None) -> None:
+    """Brand on the left; the clock in both zones and market state on the right."""
+    now = int(dt.datetime.now(dt.timezone.utc).timestamp())
+    a, b = when_parts(now)
+    m = market_state(now)
+    colour = ("#067647", "#DCFAE6") if m == "market open" else ("#475467", "#EEF0F4")
+    through = (f'<span>Data through <b>{when_parts(data_through)[0]}</b></span>'
+               f'<span style="opacity:.35">|</span>' if data_through else "")
+    st.markdown(
+        f'<div class="fp-top"><div class="fp-brand">{LOGO_SVG}<div>'
+        f'<div class="fp-word">Footprints</div>'
+        f'<div class="fp-tag">Unusual trading before SEC announcements</div>'
+        f'</div></div><div class="fp-clock">{through}'
+        f'<span>Now <b>{a.split(" ", 2)[2]}</b> · {b}</span>'
+        f'{pill(m, *colour) if m else ""}</div></div>',
+        unsafe_allow_html=True)
+
+
+def pill(text: str, fg: str = MUTED, bg: str = "#EEF0F4") -> str:
+    return (f'<span class="fp-pill" style="color:{fg};background:{bg}">'
+            f'{html.escape(text)}</span>')
+
+
+def band_pill(key: str, words: str) -> str:
+    fg, bg = _BAND_COLOURS.get(key, _BAND_COLOURS["marginal"])
+    return pill(words, fg, bg)
+
+
+def _initials(name: str) -> str:
+    parts = [p for p in name.replace("&", " ").split() if p[:1].isalnum()]
+    return ("".join(p[0] for p in parts[:2]) or name[:2]).upper()
+
+
+def _avatar_colour(ticker: str) -> str:
+    hues = ["#3F51D9", "#12A594", "#7C3AED", "#0E7490", "#B54708", "#475467"]
+    return hues[sum(map(ord, ticker)) % len(hues)]
+
+
+def avatar_html(ticker: str, name: str, logo: str | None) -> str:
+    """Company logo, falling back to an initials badge if it fails to load."""
+    badge = (f'<div class="fp-avatar" style="background:{_avatar_colour(ticker)}'
+             f'{";display:none" if logo else ""}">{html.escape(_initials(name))}</div>')
+    if not logo:
+        return badge
+    return (f'<img class="fp-logo" src="{html.escape(logo)}" alt="" '
+            f'onerror="this.style.display=\'none\';'
+            f'this.nextElementSibling.style.display=\'flex\'">' + badge)
+
+
+def company_header(ticker: str, name: str, logo: str | None,
+                   badges: str = "", sub: str = "") -> None:
+    st.markdown(
+        f'<div class="fp-co">{avatar_html(ticker, name, logo)}<div>'
+        f'<div class="fp-name">{html.escape(name)} '
+        f'<span class="fp-sub fp-mono">{html.escape(ticker)}</span></div>'
+        f'<div style="margin-top:.3rem;display:flex;gap:.35rem;flex-wrap:wrap;'
+        f'align-items:center">{badges}'
+        f'{f"<span class=fp-sub>{html.escape(sub)}</span>" if sub else ""}'
+        f'</div></div></div>', unsafe_allow_html=True)
+
+
+def indicator(label: str, value: str, normal: str = "",
+              percentile: float | None = None) -> str:
+    """One indicator card: the value, its normal, and where it sits (0–100)."""
+    gauge = ""
+    if percentile is not None and percentile == percentile:
+        p = max(0.0, min(100.0, float(percentile)))
+        gauge = (f'<div class="fp-gauge"><i style="left:calc({p:.0f}% - 1.5px)">'
+                 f'</i></div><div class="n">higher than {p:.0f}% of the past '
+                 f'30 days</div>')
+    return (f'<div class="fp-ind"><div class="k">{html.escape(label)}</div>'
+            f'<div class="v">{html.escape(value)}</div>'
+            f'<div class="n">{html.escape(normal)}</div>{gauge}</div>')
 
 
 def section(title: str, explain: str = "") -> None:
@@ -182,108 +378,57 @@ def section(title: str, explain: str = "") -> None:
         st.caption(explain)
 
 
-def chart(fig: go.Figure, height: int = 240, ylab: str = "",
-          legend: bool = False) -> go.Figure:
-    """One chart template. Transparent, so the page theme shows through.
-
-    No background colour is set, for the same reason the palette went: a white
-    plot area punched into a dark page is exactly the mistake this module now
-    documents.
-    """
-    fig.update_layout(
-        height=height, margin=dict(t=14, b=30, l=6, r=6),
-        plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
-        showlegend=legend, hovermode="x unified",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0,
-                    font=dict(size=11)),
-        xaxis=dict(title="", showgrid=True, gridcolor="rgba(128,128,128,.18)",
-                   zeroline=False, linecolor="rgba(128,128,128,.35)"),
-        yaxis=dict(title=dict(text=ylab, font=dict(size=11)), showgrid=True,
-                   gridcolor="rgba(128,128,128,.18)", zeroline=False,
-                   linecolor="rgba(128,128,128,.35)"),
-    )
-    return fig
-
-
-def disclaimer() -> None:
-    """Rule 9 — on every screen, not just the landing page."""
-    st.divider()
-    st.caption(DISCLAIMER)
-
-
-#: Two chart colours chosen to read on BOTH a light and a dark page — a
-#: mid-tone blue and a warm marker. Everything else takes the theme's own
-#: colours; these two exist because a line has to be some colour, and the
-#: previous palette failed precisely by assuming a light background.
-SERIES = "#4C8DBF"
-MARKER = "#D2705A"
-DIM = "rgba(128,128,128,.45)"
-#: The second categorical slot, for charts that split scheduled from
-#: unscheduled: SERIES carries unscheduled (the headline), this carries
-#: scheduled. Checked with the dataviz validator against SERIES on both
-#: surfaces — CVD ΔE 14.2, normal-vision 16.8. It sits under 3:1 on a light
-#: page, so every chart using it labels its lines; the scheduled series is
-#: also drawn dashed, so the split never rests on colour alone. Not MARKER:
-#: that colour means alert severity, and carries no other meaning.
-SCHED = "#1baf7a"
-#: A matched control or a null: neutral, never a series hue.
-CONTROL = "rgba(128,128,128,.85)"
-BAND = "rgba(128,128,128,.14)"
-
-
-def masthead(subtitle: str) -> None:
-    """Title and one line of orientation. Native, so it follows the theme."""
-    st.title("Pre-Announcement Footprints", anchor=False)
-    st.caption(subtitle)
-
-
 def stat(col, label: str, value: str, note: str = "") -> None:
-    """One statistic. `st.metric` so the theme colours it, not this module."""
     col.metric(label, value, help=note or None)
 
 
 def note(text: str) -> None:
-    """A short explanation, kept at top level rather than behind a click.
-
-    Several of these carry binding rules, and a rule a reader must expand to
-    find is a rule the screen does not really make.
-
-    **MARKDOWN, NOT HTML.** `st.info` has no `unsafe_allow_html` parameter and
-    escapes tags, so five notices — including the two carrying rules 4 and 5 —
-    rendered as the literal text `<b>Scheduled and unscheduled are never
-    pooled.</b>` on screen. Emphasis is `**bold**` and a command is `` `code` ``
-    here; `test_no_notice_renders_raw_html_as_text` holds the line.
-    """
+    """A notice. MARKDOWN, not HTML — `st.info` escapes tags."""
     st.info(text)
 
 
-def budget_strip(b: dict) -> None:
-    """Rule 6, kept VISIBLE rather than behind a click.
+def chart(fig: go.Figure, height: int = 240, ylab: str = "",
+          legend: bool = False) -> go.Figure:
+    """The one chart template: Inter, light grid, transparent background."""
+    fig.update_layout(
+        height=height, margin=dict(t=14, b=30, l=6, r=6),
+        plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, sans-serif", size=12, color=INK),
+        showlegend=legend, hovermode="x unified",
+        hoverlabel=dict(font=dict(family="Inter, sans-serif")),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0,
+                    font=dict(size=11, color=MUTED)),
+        xaxis=dict(title="", showgrid=False, zeroline=False,
+                   linecolor=LINE, tickfont=dict(color=MUTED)),
+        yaxis=dict(title=dict(text=ylab, font=dict(size=11, color=MUTED)),
+                   showgrid=True, gridcolor=GRID, zeroline=False,
+                   tickfont=dict(color=MUTED), automargin=True),
+    )
+    return fig
 
-    An earlier attempt put this in an expander, on the grounds that a triage
-    queue should lead with the queue. The first half of that is right — the
-    headline row now answers "what is in front of me" — but the conclusion was
-    not: rule 6 says a user must SEE how much of the budget is spent, and a
-    rule a reader has to expand to find is a rule the screen does not really
-    make. So it stays on the page, as one compact line rather than four
-    competing panels.
-    """
+
+def _month(m) -> str:
+    try:
+        return dt.datetime.strptime(str(m), "%Y-%m").strftime("%B %Y")
+    except ValueError:
+        return str(m)
+
+
+def budget_strip(b: dict) -> None:
+    """Rule 6: the budget and how much of it is spent, always visible."""
     used, allow = b["used"], b["allowance"]
-    each = ", ".join(f"{k} {num(v)}" for k, v in sorted(b.get("per_detector", {}).items()))
-    st.caption(
-        f"**Alert budget** {b['rate']} / stock / month across "
-        f"{num(b['universe'])} companies, per detector — **{num(used)} of "
-        f"{num(allow)} spent in {b['month']}** by the busiest "
-        f"({pct(used / allow, 1) if allow else '—'} of the allowance"
-        + (f"; {each}" if each else "") + "). Counted as the budget is "
-        f"defined: one flag per stock per episode, so the "
-        f"{num(b.get('repeats', 0))} repeat rows inside open episodes are not "
-        f"new spend, and recorded data incidents are left out. "
-        f"The budget is the operational constraint the whole "
-        f"system is tuned to, fixed before any model existed so it cannot have "
-        f"been chosen to flatter a result; precision is measured at exactly it."
-        + ("" if b["universe"] is not None else
-           " The universe and the allowance read **—** because there is no "
-           "local database: it is a rebuildable cache and is not committed, "
-           "while the alert log beside it is. The alerts counted above come "
-           "from that committed log and are real."))
+    share = (used / allow) if allow else None
+    bar = (f'<div class="fp-meter"><span style="width:{min(share, 1) * 100:.1f}%">'
+           f'</span></div>' if share is not None else "")
+    st.markdown(
+        f'<div class="fp-sub"><b style="color:{INK}">Alert budget</b> '
+        f'{b["rate"]} / stock / month · <b style="color:{INK}">{num(used)} of '
+        f'{num(allow)} spent in {_month(b["month"])}</b> by the busiest detector'
+        + (f" ({pct(share, 1)})" if share is not None else
+           " — universe unknown without the local database")
+        + f'</div>{bar}', unsafe_allow_html=True)
+
+
+def disclaimer() -> None:
+    """Rule 9 — on every screen (the shell calls this once per page)."""
+    st.caption(DISCLAIMER)

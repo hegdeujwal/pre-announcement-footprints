@@ -20,8 +20,7 @@ pytest.importorskip("streamlit", reason="dashboard extras not installed")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 APP = "app/dashboard.py"
-SCREENS = ["Today's alerts", "Ticker detail", "Results in plain words",
-           "Evaluation", "Live monitor log"]
+SCREENS = ["Overview", "Alerts", "Company", "Live record", "Methodology"]
 TIMEOUT = 240
 
 
@@ -30,7 +29,7 @@ def _run(screen: str | None = None) -> AppTest:
     at.run()
     assert not at.exception, f"app failed to start: {at.exception}"
     if screen:
-        at.sidebar.radio[0].set_value(screen).run()
+        at.radio(key="nav").set_value(screen).run()
         assert not at.exception, f"{screen} raised: {at.exception}"
     return at
 
@@ -104,7 +103,7 @@ def test_no_trading_advice_in_the_dashboard_s_own_voice():
 
 def test_quoted_headlines_are_attributed():
     """A third-party headline must read as a quote, never as the tool's voice."""
-    body = _text(_run("Ticker detail"))
+    body = _text(_run("Company"))
     if "no articles in this window" in body:
         pytest.skip("selected ticker has no news in the window")
     # Every rendered headline carries its publisher in italics beside it.
@@ -138,7 +137,7 @@ def test_the_evaluation_screen_refuses_plain_accuracy():
     is how a test starts being updated to match the code instead of checking
     it. What rule 5 actually requires is that the trap is quantified at all.
     """
-    body = _text(_run("Evaluation"))
+    body = _text(_run("Methodology"))
     assert "plain accuracy is not reported" in body
     assert re.search(r"\*\*99\.\d{2}%\*\*", body), (
         "the trap should be quantified, not just named")
@@ -146,7 +145,7 @@ def test_the_evaluation_screen_refuses_plain_accuracy():
 
 def test_the_scheduled_split_is_visible_not_buried():
     """Rule 4. On screen, not in a tooltip."""
-    at = _run("Evaluation")
+    at = _run("Methodology")
     body = _text(at)
     assert "never pooled" in body
     options = [o.lower() for r in at.radio for o in r.options]
@@ -160,6 +159,11 @@ def test_timestamps_carry_their_timezone():
     assert "UTC" in utc(1_760_000_000)
     assert "market" in utc(1_760_000_000)
     assert utc(None) == "—"
+    # The display clock: both configured zones, labelled, plus market state.
+    from app.ui import when
+    shown = when(1_760_000_000)
+    assert " ET" in shown and " IST" in shown and "market" in shown
+    assert when(None) == "—"
 
 
 def test_strength_is_not_dressed_up_as_a_probability():
@@ -189,13 +193,13 @@ def test_an_open_window_hides_what_happened_next():
 
     Showing it would turn a surveillance tool into a hindsight demo.
     """
-    at = _run("Ticker detail")
+    at = _run("Company")
     body = _text(at)
     # Either an alert is live and the lock notice shows, or every alert on the
     # selected ticker is resolved. Both are valid; a silent third state is not.
     assert ("nothing after the flagged hour is shown" in body
             or "no alerts to inspect" in body
-            or "why this hour was flagged" in body)
+            or "what stood out" in body)
 
 
 # --------------------------------------------------------------------------
@@ -203,7 +207,7 @@ def test_an_open_window_hides_what_happened_next():
 # --------------------------------------------------------------------------
 def test_evaluation_shows_calibration_and_the_action_distribution():
     """P9-04 names four things; the table alone is not the screen."""
-    at = _run("Evaluation")
+    at = _run("Methodology")
     body = _text(at)
     assert "calibration" in body
     assert "action distribution" in body
@@ -215,7 +219,7 @@ def test_evaluation_shows_calibration_and_the_action_distribution():
 
 def test_a_non_probability_baseline_is_not_given_a_calibration_score():
     """CUSUM and the z-score never claimed probabilities; blank is honest."""
-    at = _run("Evaluation")
+    at = _run("Methodology")
     body = _text(at)
     assert "not probabilities" in body
     for df in at.dataframe:
@@ -229,7 +233,7 @@ def test_a_non_probability_baseline_is_not_given_a_calibration_score():
 
 def test_ticker_detail_compares_each_feature_to_its_trailing_normal():
     """P9-03: a value alone means little — the comparison is the point."""
-    at = _run("Ticker detail")
+    at = _run("Company")
     if "no alerts to inspect" in _text(at):
         pytest.skip("no alerts logged")
     cols = {c for df in at.dataframe for c in df.value.columns}
@@ -264,7 +268,7 @@ def test_every_screen_renders_without_a_database(screen, tmp_path, monkeypatch):
     at = AppTest.from_file(APP, default_timeout=TIMEOUT)
     at.run()
     assert not at.exception, f"app failed to start with no DB: {at.exception}"
-    at.sidebar.radio[0].set_value(screen).run()
+    at.radio(key="nav").set_value(screen).run()
     assert not at.exception, f"{screen} raised with no DB: {at.exception}"
 
 
@@ -340,7 +344,7 @@ def test_the_live_screen_splits_scheduled_from_unscheduled():
     the project exists to produce. The Evaluation screen states the rule
     verbatim; the screen beside it used to break it.
     """
-    body = _text(_run("Live monitor log")).lower()
+    body = _text(_run("Live record")).lower()
     assert "unscheduled" in body
     assert "scheduled" in body
 
@@ -354,7 +358,7 @@ def test_the_outcome_window_is_called_wall_clock_not_trading_hours():
     beside it really is in trading hours and is correctly labelled, which is
     exactly why the two must not blur.
     """
-    body = _text(_run("Live monitor log")).lower()
+    body = _text(_run("Live record")).lower()
     assert "48 trading hours" not in body
     assert "wall-clock" in body or "wall clock" in body
 
@@ -377,7 +381,7 @@ def test_the_evaluation_screen_prefers_the_re_run_over_the_void_files():
 def test_the_lift_caveat_is_not_applied_to_the_corrected_re_run():
     """The caveat disqualifies the lift column. Printing it unconditionally
     would disown the one set of numbers that is actually sound."""
-    body = _text(_run("Evaluation"))
+    body = _text(_run("Methodology"))
     if "re-run once on 2026-09-10" in body:
         assert "not trustworthy" not in body
         # The headline box once quoted the void frame's disqualifier against
@@ -416,7 +420,7 @@ def test_the_news_ablation_reads_the_corrected_frame_with_its_noise_floor():
     src = inspect.getsource(screens)
     assert '"p8-with-news-val.csv"' not in src
     assert '"p8-without-news-val.csv"' not in src
-    at = _run("Evaluation")
+    at = _run("Methodology")
     tables = [d.value for d in at.dataframe if "lift with news" in d.value.columns]
     assert tables and "random noise" in tables[0].columns
 
@@ -432,7 +436,7 @@ def test_incident_alerts_feed_no_triage_figure_and_open_no_session():
     if "incident" not in df or not df["incident"].any():
         pytest.skip("no recorded incident in this log")
     clean = df[~df["incident"]]
-    at = _run("Today's alerts")
+    at = _run("Alerts")
     table = at.dataframe[0].value
     # An incident can be defined by when alerts were raised, so a few may sit
     # in a sound session; they are listed, labelled, and below every sound row.
@@ -454,7 +458,7 @@ def test_ticker_detail_lists_every_detector_on_a_shared_hour():
     from app import data
 
     df = data.alerts_with_outcomes()
-    at = _run("Ticker detail")
+    at = _run("Company")
     ticker = at.selectbox[0].value
     assert ticker != sorted(df["ticker"].unique())[0] or len(df) < 2
     options = at.selectbox[1].options
@@ -467,7 +471,7 @@ def test_an_empty_news_panel_after_collection_ended_is_called_a_gap():
     through = data.news_through()
     if through is None:
         pytest.skip("no local news table")
-    body = _text(_run("Ticker detail"))
+    body = _text(_run("Company"))
     df = data.alerts_with_outcomes()
     if df["ts_utc"].max() > through:
         assert "a quiet stretch before a move" not in body.lower()
@@ -481,11 +485,11 @@ def test_the_log_labels_incident_rows_and_the_top_line_skips_them():
     df = data.alerts_with_outcomes()
     if "incident" not in df or not df["incident"].any():
         pytest.skip("no recorded incident in this log")
-    at = _run("Live monitor log")
+    at = _run("Live record")
     log = next(d.value for d in at.dataframe if "outcome" in d.value.columns)
     assert (log["outcome"] == "Data incident — not counted").sum() == int(df["incident"].sum())
     sound = int(df.loc[~df["incident"], "ts_utc"].max())
-    assert ui.utc(sound).lower() in _text(at)
+    assert ui.when_parts(sound)[0].lower() in _text(at)
 
 
 def test_wilson_interval_matches_the_textbook_value():
@@ -517,10 +521,10 @@ def test_live_rates_count_new_flags_outside_incidents_only():
 
 
 def test_the_new_statistical_sections_render_split():
-    body = _text(_run("Evaluation"))
+    body = _text(_run("Methodology"))
     assert "the footprint itself" in body
     assert "ten sessions earlier" in body
-    live = _text(_run("Live monitor log"))
+    live = _text(_run("Live record"))
     assert "how the live rate behaves" in live
     assert "new flags only" in live
 
@@ -565,7 +569,7 @@ def test_a_filing_summary_is_made_only_on_click(monkeypatch):
     from src.live import summaries
     monkeypatch.setattr(summaries, "load", lambda cfg, acc: None)
     st.cache_data.clear()
-    at = _run("Ticker detail")
+    at = _run("Company")
     buttons = [b for b in at.button if b.label == "Generate summary"]
     if not buttons:
         pytest.skip("no filing on record for the selected ticker")
@@ -579,7 +583,7 @@ def test_similar_past_cases_always_carry_the_not_a_forecast_caption():
     """The mentor's pattern memory sits beside each alert. Its filing types
     named the filing that followed no better than a guess on validation, so
     the section must say so whether or not look-alikes exist for the hour."""
-    at = _run("Ticker detail")
+    at = _run("Company")
     assert any(s.value == "Similar past cases" for s in at.subheader)
     captions = " ".join(c.value for c in at.caption)
     assert "Context, not a forecast" in captions
@@ -589,6 +593,6 @@ def test_evaluation_carries_the_clock_note_and_the_same_hour_table():
     """The unscheduled lifts were mostly the closing bar (decision log
     2026-10-18). The any-hour table keeps a standing warning, and the fair
     same-hour comparison sits beneath it."""
-    at = _run("Evaluation")
+    at = _run("Methodology")
     assert any("mostly time of day" in w.value for w in at.warning)
     assert any(s.value.startswith("Same hour of day") for s in at.subheader)
