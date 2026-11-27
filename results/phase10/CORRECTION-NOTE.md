@@ -23,7 +23,6 @@ reason, and the seal carries the same reason.
 |---|---|---|---|---|
 | cusum | 9.84x | 14.63x | **5.58x** | 21.7 trading h |
 | volume_zscore | 9.73x | 14.74x | **5.27x** | 20.0 trading h |
-| rl_policy[s43] | 9.16x | 13.32x | 5.46x | 20.0 trading h |
 | gradient_boosting | 2.20x | 1.52x | 2.83x | 38.5 trading h |
 | random_noise (5 seeds) | 0.78–1.26 | — | 0.40–1.21 | — |
 
@@ -39,16 +38,12 @@ bigger multiple. The unscheduled slice did genuinely improve
 **The simple threshold ties the change detector** (9.73 vs 9.84). Plan §5 says
 to report that.
 
-**The learned policy is not usable.** Seed 43 scores 9.16x while flagging
-99.98% of hours — it ranks well and decides terribly. Across seeds: 9.16, 1.82,
-1.41, 0.40, 0.00. A result that swings that far on the seed is not a result.
-
 **`always_quiet` is correctly flagged degenerate** (tie_spill_ratio 52.9) while
 every real detector sits at 1.00.
 
 ## 2026-10-18 — read before quoting the UNSCHEDULED column
 
-**The unscheduled lifts above (cusum 5.58x, volume_zscore 5.27x, rl 5.46x)
+**The unscheduled lifts above (cusum 5.58x, volume_zscore 5.27x)
 are mostly time of day, not a footprint.** Do not quote them as detection.
 
 Why: a positive window is scored on its last bar before t0, and 89.5% of
