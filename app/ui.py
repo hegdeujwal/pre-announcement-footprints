@@ -1,11 +1,14 @@
 """Design system and binding-rule helpers for the dashboard.
 
-DESIGN LANGUAGE. One fixed light theme, set in `.streamlit/config.toml`
-(colours, Inter / JetBrains Mono, radius). Because the theme is fixed, the
-colours below are chosen against a known background — the earlier dark-mode
-breakage came from hardcoding colour in an *unthemed* app, which this no
-longer is. Every screen builds from the components here, so spacing, type and
-colour stay consistent.
+DESIGN LANGUAGE. A light base theme, set in `.streamlit/config.toml`
+(colours, Inter / JetBrains Mono, radius), plus an opt-in **night mode**
+(the toggle beside the page tabs): a synthwave sheet, `_NIGHT_CSS`, layered
+over that base, with its own palette, `_DARK`. Both palettes are fixed, so
+every colour is still chosen against a known background — the earlier
+dark-mode breakage came from hardcoding colour in an *unthemed* app. Read
+colours as `ui.INK` etc. (resolved per viewer session), never as copies taken
+at import time. Every screen builds from the components here, so spacing, type
+and colour stay consistent.
 
 THE BINDING RULES (`UI-context.md`), kept as functions rather than prose:
 
@@ -30,20 +33,47 @@ from src.utils.timeutils import is_market_open
 # --------------------------------------------------------------------------
 # palette — one meaning per colour
 # --------------------------------------------------------------------------
-INK = "#141A2E"
-MUTED = "#6B7385"
-LINE = "#E3E6EE"
-SURFACE = "#FFFFFF"
-PRIMARY = "#3F51D9"
-#: Unscheduled (the headline) and scheduled — the slice colours on charts.
-SERIES = PRIMARY
-SCHED = "#12A594"
-#: Alert severity — the flagged-hour marker and the strength badges.
-MARKER = "#E8590C"
-CONTROL = "#9AA3B5"
-DIM = "#CBD1DD"
-BAND = "rgba(63,81,217,.10)"
-GRID = "rgba(20,26,46,.07)"
+#: Two palettes with the same keys and the same meaning per key. Screens read
+#: `ui.INK`, `ui.SERIES`, … ; the module `__getattr__` below answers from the
+#: palette of the *current viewer's* session, so one viewer switching to night
+#: mode never repaints another viewer's page (sessions share this module).
+_LIGHT = {
+    "INK": "#141A2E", "MUTED": "#6B7385", "LINE": "#E3E6EE",
+    "SURFACE": "#FFFFFF", "PRIMARY": "#3F51D9",
+    # Unscheduled (the headline) and scheduled — the slice colours on charts.
+    "SERIES": "#3F51D9", "SCHED": "#12A594",
+    # Alert severity — the flagged-hour marker and the strength badges.
+    "MARKER": "#E8590C", "CONTROL": "#9AA3B5", "DIM": "#CBD1DD",
+    "EMPTY": "#E9ECF3",
+    "BAND": "rgba(63,81,217,.10)", "GRID": "rgba(20,26,46,.07)",
+}
+#: Night mode: synthwave neon. Cyan = unscheduled, magenta = scheduled,
+#: yellow = severity — the meanings carry over unchanged.
+_DARK = {
+    "INK": "#F4F0FF", "MUTED": "#A99BD6", "LINE": "rgba(170,130,255,.28)",
+    "SURFACE": "rgba(22,9,44,.72)", "PRIMARY": "#00F0FF",
+    "SERIES": "#00F0FF", "SCHED": "#FF2BD6",
+    "MARKER": "#FFE600", "CONTROL": "#7D6CB0", "DIM": "#3B2C63",
+    "EMPTY": "#1E1238",
+    "BAND": "rgba(0,240,255,.13)", "GRID": "rgba(180,140,255,.13)",
+}
+
+
+def is_dark() -> bool:
+    try:
+        return bool(st.session_state.get("dark"))
+    except Exception:  # no script run context (imports, tests)
+        return False
+
+
+def palette() -> dict[str, str]:
+    return _DARK if is_dark() else _LIGHT
+
+
+def __getattr__(name: str) -> str:
+    if name in _LIGHT:
+        return palette()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 #: Strength band → (text colour, background) for badges.
 _BAND_COLOURS = {
@@ -68,16 +98,22 @@ _BANDS = [(10.0, "Extreme"), (4.0, "Strong"), (2.0, "Elevated"), (0.0, "Marginal
 
 #: The brand mark: rising volume bars, the last one a spike in the severity
 #: colour — the footprint before the news.
-LOGO_SVG = (
-    '<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">'
-    f'<rect width="32" height="32" rx="8" fill="{PRIMARY}"/>'
-    '<rect x="7" y="17" width="3.6" height="8" rx="1.2" fill="#fff" opacity=".55"/>'
-    '<rect x="12.4" y="14" width="3.6" height="11" rx="1.2" fill="#fff" opacity=".75"/>'
-    '<rect x="17.8" y="15.5" width="3.6" height="9.5" rx="1.2" fill="#fff" opacity=".9"/>'
-    f'<rect x="23.2" y="7" width="3.6" height="18" rx="1.2" fill="{MARKER}"/>'
-    '</svg>')
+def logo_svg() -> str:
+    p = palette()
+    return (
+        '<svg class="fp-mark" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">'
+        f'<rect width="32" height="32" rx="8" fill="{p["PRIMARY"] if not is_dark() else "#2A0E52"}"/>'
+        '<rect x="7" y="17" width="3.6" height="8" rx="1.2" fill="#fff" opacity=".55"/>'
+        '<rect x="12.4" y="14" width="3.6" height="11" rx="1.2" fill="#fff" opacity=".75"/>'
+        '<rect x="17.8" y="15.5" width="3.6" height="9.5" rx="1.2" fill="#fff" opacity=".9"/>'
+        f'<rect x="23.2" y="7" width="3.6" height="18" rx="1.2" fill="{p["MARKER"]}"/>'
+        '</svg>')
 
-_CSS = f"""
+
+def _css(p: dict[str, str]) -> str:
+    INK, MUTED, LINE, SURFACE, PRIMARY = (
+        p[k] for k in ("INK", "MUTED", "LINE", "SURFACE", "PRIMARY"))
+    return f"""
 <style>
   /* Chrome: no sidebar, no default header — navigation lives in the top bar. */
   [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
@@ -160,9 +196,206 @@ _CSS = f"""
 """
 
 
+#: Night mode — a synthwave layer over the light base theme. The base theme in
+#: config.toml stays light (Streamlit's own widgets are painted from it), so
+#: this sheet repaints the surfaces those widgets use. Charts get the dark
+#: palette through `chart()`; dataframes are canvas-drawn, so they are flipped
+#: with a filter. All motion stops under prefers-reduced-motion.
+_NIGHT_CSS = """
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&display=swap');
+
+  @keyframes fp-drift { 0% { filter:hue-rotate(0deg); transform:scale(1); }
+                        100% { filter:hue-rotate(50deg); transform:scale(1.12); } }
+  @keyframes fp-floor { to { background-position: 0 64px, 0 0; } }
+  @keyframes fp-shine { to { background-position: 200% center; } }
+  @keyframes fp-flicker { 0%,19%,21%,23%,62%,64%,100% { opacity:1; }
+                          20%,22%,63% { opacity:.55; } }
+  @keyframes fp-pulse { 0%,100% { filter:drop-shadow(0 0 4px #FF2BD6); }
+                        50% { filter:drop-shadow(0 0 14px #00F0FF) hue-rotate(40deg); } }
+  @keyframes fp-stripes { to { background-position: 40px 0; } }
+
+  /* The room: deep violet, drifting neon clouds, a sun, a moving grid floor. */
+  .stApp { background:#07010F !important; color:#F4F0FF; }
+  .stApp::before { content:""; position:fixed; inset:-10%; z-index:0;
+    pointer-events:none;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(255,43,214,.30), transparent 38%),
+      radial-gradient(circle at 88% 4%, rgba(0,240,255,.24), transparent 42%),
+      radial-gradient(circle at 50% 115%, rgba(124,58,237,.45), transparent 55%);
+    animation: fp-drift 16s ease-in-out infinite alternate; }
+  .stApp::after { content:""; position:fixed; left:-50%; right:-50%; bottom:0;
+    height:42vh; z-index:0; pointer-events:none; opacity:.42;
+    background-image:
+      linear-gradient(rgba(255,43,214,.55) 1.5px, transparent 1.5px),
+      linear-gradient(90deg, rgba(0,240,255,.45) 1.5px, transparent 1.5px);
+    background-size: 64px 64px, 64px 64px;
+    transform: perspective(320px) rotateX(62deg); transform-origin: bottom;
+    -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 85%);
+    mask-image: linear-gradient(to top, #000 10%, transparent 85%);
+    animation: fp-floor 2.4s linear infinite; }
+  [data-testid="stAppViewContainer"] { background:transparent !important;
+    position:relative; z-index:1; }
+  /* The sun sits low on the horizon, faint, so it never fights the text. */
+  [data-testid="stAppViewContainer"]::before { content:""; position:fixed;
+    left:50%; bottom:-150px; width:420px; height:420px; margin-left:-210px;
+    border-radius:50%; z-index:-1; pointer-events:none;
+    background: repeating-linear-gradient(180deg, transparent 0 14px,
+                  #07010F 14px 19px),
+                linear-gradient(180deg, #FFE600, #FF2BD6 60%, #7C3AED);
+    -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 75%);
+    mask-image: linear-gradient(to bottom, #000 30%, transparent 75%);
+    filter: blur(.4px) drop-shadow(0 0 40px rgba(255,43,214,.6));
+    animation: fp-sun 5s ease-in-out infinite; }
+  @keyframes fp-sun { 0%,100% { opacity:.22; } 50% { opacity:.34; } }
+  /* CRT scanlines over everything. */
+  [data-testid="stAppViewContainer"]::after { content:""; position:fixed; inset:0;
+    z-index:9999; pointer-events:none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.028) 0 1px,
+                                          transparent 1px 3px); }
+  [data-testid="stMain"], .stMain, section.main { background:transparent !important; }
+
+  /* Type: neon headings, glowing brand. */
+  .stApp p, .stApp li, .stApp label, .stMarkdown, .stApp td, .stApp th,
+  [data-testid="stWidgetLabel"] p { color:#E9E3FF; }
+  .stApp h1, .stApp h2, .stApp h3, .stApp h4 { color:#FFFFFF !important;
+    font-family:"Orbitron", "Inter", sans-serif !important;
+    letter-spacing:.04em !important; text-transform:uppercase;
+    text-shadow: 0 0 6px rgba(0,240,255,.85), 0 0 22px rgba(255,43,214,.65); }
+  .stApp h1 { animation: fp-flicker 6s infinite; }
+  .stApp a { color:#00F0FF; text-shadow:0 0 8px rgba(0,240,255,.6); }
+  .fp-word { font-family:"Orbitron", sans-serif !important; font-weight:900 !important;
+    font-size:1.25rem !important; letter-spacing:.12em !important;
+    text-transform:uppercase;
+    background: linear-gradient(90deg,#00F0FF,#FF2BD6,#FFE600,#00F0FF);
+    background-size:200% auto; -webkit-background-clip:text; background-clip:text;
+    color:transparent !important; animation: fp-shine 4s linear infinite;
+    filter: drop-shadow(0 0 10px rgba(255,43,214,.55)); }
+  .fp-tag { color:#00F0FF !important; letter-spacing:.08em; opacity:.85; }
+  .fp-mark { animation: fp-pulse 3s ease-in-out infinite; border-radius:8px;
+    box-shadow: 0 0 0 1px rgba(0,240,255,.6); }
+  [data-testid="stCaptionContainer"], .fp-sub { color:#B9ACE3 !important; }
+  /* A dark halo keeps small text legible over the glow and the grid. */
+  .stApp p, .stApp span, .stApp label { text-shadow: 0 0 3px #07010F, 0 0 1px #07010F; }
+
+  /* Navigation tabs. */
+  .st-key-nav [role="radiogroup"] { border-bottom:1px solid rgba(255,43,214,.35) !important; }
+  .st-key-nav label:hover p { color:#FF2BD6 !important;
+    text-shadow:0 0 10px rgba(255,43,214,.9); }
+  .st-key-nav [data-selected="true"] { border-bottom-color:#00F0FF !important;
+    box-shadow: 0 6px 14px -8px #00F0FF; }
+  .st-key-nav [data-selected="true"] p { color:#00F0FF !important;
+    text-shadow: 0 0 8px rgba(0,240,255,.9), 0 0 20px rgba(0,240,255,.5); }
+
+  /* Glass cards with neon edges that light up on hover. */
+  [data-testid="stMetric"], [class*="st-key-card"], .fp-ind,
+  [data-testid="stExpander"] details {
+    background: linear-gradient(155deg, rgba(40,14,80,.78), rgba(10,3,26,.82)) !important;
+    border:1px solid rgba(0,240,255,.28) !important;
+    box-shadow: 0 0 0 1px rgba(255,43,214,.10), 0 0 26px rgba(0,240,255,.10),
+                inset 0 0 28px rgba(255,43,214,.07);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+  [data-testid="stMetric"]:hover, .fp-ind:hover, [class*="st-key-card"]:hover {
+    transform: translateY(-3px); border-color: rgba(255,43,214,.75) !important;
+    box-shadow: 0 0 0 1px rgba(255,43,214,.45), 0 0 34px rgba(255,43,214,.35),
+                0 0 60px rgba(0,240,255,.18); }
+  [data-testid="stMetricValue"] > div, .fp-ind .v {
+    background: linear-gradient(90deg,#00F0FF,#FF2BD6);
+    -webkit-background-clip:text; background-clip:text; color:transparent !important;
+    filter: drop-shadow(0 0 8px rgba(0,240,255,.45)); }
+  [data-testid="stMetricLabel"] p, .fp-ind .k { color:#C9B8FF !important;
+    text-transform:uppercase; letter-spacing:.08em; }
+  [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p {
+    color:#F4F0FF !important; }
+
+  /* Badges: inverted so their light chips become dark ones, then lit. */
+  .fp-pill { text-shadow:none !important; filter: invert(1) hue-rotate(180deg) saturate(1.8) brightness(1.15);
+    box-shadow: 0 0 10px rgba(255,255,255,.18); }
+
+  /* Meters and gauges. */
+  .fp-meter { background:#1E1238 !important; box-shadow: inset 0 0 0 1px rgba(0,240,255,.25); }
+  .fp-meter span { background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 10px, transparent 10px 20px),
+      linear-gradient(90deg,#00F0FF,#FF2BD6) !important;
+    box-shadow: 0 0 14px #FF2BD6; animation: fp-stripes 1s linear infinite; }
+  .fp-gauge { background: linear-gradient(90deg,#24154A 0%,#24154A 70%,
+      #7A1E8C 90%,#FF2BD6 100%) !important; }
+  .fp-gauge i { background:#FFE600 !important; box-shadow:0 0 8px #FFE600; }
+  .fp-news { border-bottom-color: rgba(170,130,255,.22) !important; }
+  .fp-news a { color:#F4F0FF !important; }
+  .fp-news a:hover { color:#FF2BD6 !important; text-shadow:0 0 8px #FF2BD6; }
+  .fp-foot { border-top-color: rgba(255,43,214,.35) !important; }
+
+  /* Widgets painted from the light base theme. */
+  [data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="base-input"],
+  .stApp input, .stApp textarea, [data-testid="stDateInput"] > div > div {
+    background:#12052A !important; color:#F4F0FF !important;
+    border-color: rgba(0,240,255,.35) !important; }
+  [data-baseweb="select"] span, [data-baseweb="select"] svg { color:#F4F0FF !important;
+    fill:#F4F0FF !important; }
+  [data-baseweb="popover"] > div, [data-baseweb="popover"] ul, [data-baseweb="menu"] {
+    background:#12052A !important; border:1px solid rgba(255,43,214,.45) !important; }
+  [data-baseweb="popover"] li { color:#F4F0FF !important; }
+  [data-baseweb="popover"] li:hover, [data-baseweb="popover"] [aria-selected="true"] {
+    background: rgba(255,43,214,.22) !important; }
+  [data-baseweb="tag"] { background: rgba(0,240,255,.18) !important; }
+  [data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-primary"] {
+    background: rgba(18,5,42,.85) !important; color:#00F0FF !important;
+    border:1px solid #00F0FF !important; box-shadow: 0 0 12px rgba(0,240,255,.35);
+    transition: box-shadow .2s, color .2s, border-color .2s; }
+  [data-testid="stBaseButton-secondary"]:hover, [data-testid="stBaseButton-primary"]:hover { color:#FF2BD6 !important; border-color:#FF2BD6 !important;
+    box-shadow: 0 0 20px rgba(255,43,214,.6); }
+  [data-testid="stAlert"] > div { background: rgba(0,240,255,.08) !important;
+    border:1px solid rgba(0,240,255,.35) !important; }
+  [data-testid="stAlert"] p { color:#E9E3FF !important; }
+  [data-testid="stSpinner"] i { border-color:#FF2BD6 transparent transparent !important; }
+  [data-testid="stTooltipIcon"] svg { stroke:#A99BD6; }
+
+  /* Tables are drawn on a canvas, so flip them as a whole. */
+  [data-testid="stDataFrame"], [data-testid="stTable"] {
+    filter: invert(.92) hue-rotate(180deg) saturate(1.3);
+    border-radius:12px; box-shadow: 0 0 0 1px rgba(255,43,214,.55),
+                                    0 0 26px rgba(255,43,214,.20); }
+
+  /* Switches: magenta track with a glow when on, dark violet when off. */
+  [data-testid="stCheckbox"] label > span + div {
+    background:#2A1A50 !important; box-shadow: inset 0 0 0 1px rgba(170,130,255,.45); }
+  [data-testid="stCheckbox"] label[data-selected="true"] > span + div {
+    background: linear-gradient(90deg,#FF2BD6,#00F0FF) !important;
+    box-shadow: 0 0 10px rgba(255,43,214,.85), 0 0 22px rgba(0,240,255,.35); }
+  [data-testid="stCheckbox"] label > span + div > div { background:#FFFFFF !important;
+    box-shadow: 0 0 6px #FFFFFF; }
+  /* Segmented controls (e.g. Latest session / 7 days / All). */
+  button[data-variant="segmented_control"] {
+    background: rgba(18,5,42,.85) !important; color:#C9B8FF !important;
+    border-color: rgba(0,240,255,.35) !important; }
+  button[data-variant="segmented_control"] p { color:inherit !important; }
+  button[data-variant="segmented_control"]:hover { color:#FF2BD6 !important; }
+  button[data-variant="segmented_control"][data-selected="true"] {
+    background: linear-gradient(90deg, rgba(0,240,255,.28), rgba(255,43,214,.28)) !important;
+    color:#FFFFFF !important; border-color:#00F0FF !important;
+    box-shadow: 0 0 14px rgba(0,240,255,.5); }
+  .st-key-dark p { color:#FF2BD6 !important; font-weight:700;
+    text-shadow: 0 0 8px rgba(255,43,214,.8); }
+
+  /* Neon scrollbar. */
+  ::-webkit-scrollbar { width:10px; height:10px; }
+  ::-webkit-scrollbar-track { background:#07010F; }
+  ::-webkit-scrollbar-thumb { border-radius:10px;
+    background: linear-gradient(#00F0FF, #FF2BD6); }
+  ::selection { background:#FF2BD6; color:#07010F; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; transition:none !important; }
+  }
+</style>
+"""
+
+
 def inject_css() -> None:
     # st.html, not st.markdown: markdown parsing mangled some selectors.
-    st.html(_CSS)
+    st.html(_css(palette()) + (_NIGHT_CSS if is_dark() else ""))
 
 
 # --------------------------------------------------------------------------
@@ -306,7 +539,7 @@ def topbar(data_through: int | None) -> None:
     through = (f'<span>Data through <b>{when_parts(data_through)[0]}</b></span>'
                f'<span style="opacity:.35">|</span>' if data_through else "")
     st.markdown(
-        f'<div class="fp-top"><div class="fp-brand">{LOGO_SVG}<div>'
+        f'<div class="fp-top"><div class="fp-brand">{logo_svg()}<div>'
         f'<div class="fp-word">Footprints</div>'
         f'<div class="fp-tag">Unusual trading before SEC announcements</div>'
         f'</div></div><div class="fp-clock">{through}'
@@ -315,7 +548,8 @@ def topbar(data_through: int | None) -> None:
         unsafe_allow_html=True)
 
 
-def pill(text: str, fg: str = MUTED, bg: str = "#EEF0F4") -> str:
+def pill(text: str, fg: str | None = None, bg: str = "#EEF0F4") -> str:
+    fg = fg or palette()["MUTED"]
     return (f'<span class="fp-pill" style="color:{fg};background:{bg}">'
             f'{html.escape(text)}</span>')
 
@@ -390,12 +624,15 @@ def note(text: str) -> None:
 def chart(fig: go.Figure, height: int = 240, ylab: str = "",
           legend: bool = False) -> go.Figure:
     """The one chart template: Inter, light grid, transparent background."""
+    INK, MUTED, LINE, GRID = (palette()[k] for k in ("INK", "MUTED", "LINE", "GRID"))
+    hover = (dict(bgcolor="#12052A", bordercolor="#FF2BD6") if is_dark() else {})
     fig.update_layout(
         height=height, margin=dict(t=14, b=30, l=6, r=6),
         plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, sans-serif", size=12, color=INK),
         showlegend=legend, hovermode="x unified",
-        hoverlabel=dict(font=dict(family="Inter, sans-serif")),
+        hoverlabel=dict(font=dict(family="Inter, sans-serif",
+                                  **({"color": INK} if is_dark() else {})), **hover),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0,
                     font=dict(size=11, color=MUTED)),
         xaxis=dict(title="", showgrid=False, zeroline=False,
@@ -417,6 +654,7 @@ def _month(m) -> str:
 def budget_strip(b: dict) -> None:
     """Rule 6: the budget and how much of it is spent, always visible."""
     used, allow = b["used"], b["allowance"]
+    INK = palette()["INK"]
     share = (used / allow) if allow else None
     bar = (f'<div class="fp-meter"><span style="width:{min(share, 1) * 100:.1f}%">'
            f'</span></div>' if share is not None else "")

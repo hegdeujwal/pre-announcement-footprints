@@ -28,7 +28,13 @@ _SEED = re.compile(r"\[s?\d+\]$")
 
 _SLICE_WORDS = {"scheduled": "Results announcements (scheduled)",
                 "unscheduled": "Surprise announcements (unscheduled)"}
-_SLICE_COLOUR = {"scheduled": ui.SCHED, "unscheduled": ui.SERIES}
+
+
+def _slice_colour() -> dict[str, str]:
+    """Looked up per render, so it follows the viewer's light / night mode."""
+    return {"scheduled": ui.SCHED, "unscheduled": ui.SERIES}
+
+
 _OUTCOME_PILL = {"filed": ("8-K followed", "#067647", "#DCFAE6"),
                  "none": ("No 8-K", "#475467", "#EEF0F4"),
                  "open": ("Window open", "#B54708", "#FEF0C7"),
@@ -140,7 +146,7 @@ def _footprint_chart() -> None:
         textposition="outside", hovertemplate="%{y:.1f}%<extra></extra>"))
     fig.add_trace(go.Bar(
         x=words, y=[t[s] * 100 for s in slices], name="Hour before the news",
-        marker=dict(color=[_SLICE_COLOUR[s] for s in slices]),
+        marker=dict(color=[_slice_colour()[s] for s in slices]),
         text=[f"{t[s]:.1%}" for s in slices], textposition="outside",
         hovertemplate="%{y:.1f}%<extra></extra>"))
     fig = ui.chart(fig, 290, "% of stocks with unusual volume", legend=True)
@@ -163,7 +169,7 @@ def _times_better(p: pd.DataFrame) -> None:
         top = max(top, float(k["lift"].max()))
         fig.add_trace(go.Bar(
             y=[_plain(d) for d in k.index], x=k["lift"], orientation="h",
-            marker=dict(color=[_SLICE_COLOUR[sl] if d == ours else ui.DIM
+            marker=dict(color=[_slice_colour()[sl] if d == ours else ui.DIM
                                for d in k.index]),
             text=[f"{v:.1f}×" for v in k["lift"]], textposition="outside",
             showlegend=False, hovertemplate="%{x:.2f}× guessing<extra></extra>"),
@@ -193,7 +199,7 @@ def _caught_grid(p: pd.DataFrame) -> None:
                 x=[k % 10 for k in range(100)], y=[k // 10 for k in range(100)],
                 mode="markers", hoverinfo="skip", showlegend=False,
                 marker=dict(symbol="square", size=9, line=dict(width=0),
-                            color=[_SLICE_COLOUR[sl] if k < n else "#E9ECF3"
+                            color=[_slice_colour()[sl] if k < n else ui.EMPTY
                                    for k in range(100)])), row=i, col=j)
     fig = ui.chart(fig, 450, "")
     for i, sl in enumerate(rows, start=1):
