@@ -31,7 +31,7 @@ _SLICE_WORDS = {"scheduled": "Results announcements (scheduled)",
 
 
 def _slice_colour() -> dict[str, str]:
-    """Looked up per render, so it follows the viewer's light / night mode."""
+    """Looked up per render, so it follows the viewer's light / dark mode."""
     return {"scheduled": ui.SCHED, "unscheduled": ui.SERIES}
 
 

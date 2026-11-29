@@ -4,7 +4,7 @@
 
 Read-only throughout: it opens the database read-only and calls no collector,
 so it cannot move the frozen snapshot or spend an API quota. The base theme
-(type, colour, radius) is in `.streamlit/config.toml`; night mode and the
+(type, colour, radius) is in `.streamlit/config.toml`; dark mode and the
 components are in `ui.py`.
 
 Every page is wrapped here so the budget (rule 6) and the disclaimer (rule 9)
@@ -42,7 +42,7 @@ def main() -> None:
         asked = st.query_params.get("page")
         st.session_state["nav"] = asked if asked in PAGES else "Overview"
     if "dark" not in st.session_state:
-        st.session_state["dark"] = st.query_params.get("theme") == "night"
+        st.session_state["dark"] = st.query_params.get("theme") == "dark"
     ui.inject_css()
 
     with st.spinner("Loading the alert log…"):
@@ -52,11 +52,10 @@ def main() -> None:
     tabs, mode = st.columns([6, 1], vertical_alignment="center")
     page = tabs.radio("Page", list(PAGES), key="nav", horizontal=True,
                       label_visibility="collapsed")
-    mode.toggle("Night mode", key="dark",
-                help="A neon synthwave look. Same data, same numbers.")
+    mode.toggle("Dark mode", key="dark")
     st.query_params["page"] = page
     if st.session_state["dark"]:
-        st.query_params["theme"] = "night"
+        st.query_params["theme"] = "dark"
     elif "theme" in st.query_params:
         del st.query_params["theme"]
 
