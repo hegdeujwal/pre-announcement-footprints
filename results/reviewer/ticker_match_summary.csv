@@ -1,0 +1,4 @@
+verdict,n,moved_trading_time,median_shift_trading_h_when_moved
+correct,77,14,2.46
+unclear,7,2,1.72
+wrong,16,11,1.8

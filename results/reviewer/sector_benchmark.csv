@@ -1,0 +1,4 @@
+slice,measured,material_spy,material_sector,both,spy_only,sector_only,changed,changed_share_of_spy_material
+all,15631,6778,6487,5795,983,692,1675,0.2471230451460608
+scheduled,5479,3592,3513,3253,339,260,599,0.16675946547884188
+unscheduled,10152,3186,2974,2542,644,432,1076,0.33772755806654114

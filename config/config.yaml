@@ -62,6 +62,31 @@ results_export:
   - discovery/holdout/earnings_leak.csv
   - discovery/holdout/by_item.csv
   - discovery/holdout/run.log
+  - discovery/val/earnings_cutoffs.csv
+  - discovery/holdout/earnings_cutoffs.csv
+  # Reviewer items (2026-11-30/12-01): src.baselines.reviewer_review (closing-
+  # bar tables, lead times, budget curves, lift_ci), gb_tune, sector_benchmark,
+  # live_vs_chance (paper window and full log) and the ticker-match hand check
+  # (counts only; the judged headlines stay in data/, being Finnhub content).
+  - reviewer/val/comparison_same_hour.csv
+  - reviewer/val/within_stock_same_hour.csv
+  - reviewer/val/lead_time.csv
+  - reviewer/val/lead_time_same_hour.csv
+  - reviewer/val/budget_curve.csv
+  - reviewer/val/lift_ci.csv
+  - reviewer/val/lift_ci_tod.csv
+  - reviewer/holdout/comparison_same_hour.csv
+  - reviewer/holdout/within_stock_same_hour.csv
+  - reviewer/holdout/lead_time.csv
+  - reviewer/holdout/lead_time_same_hour.csv
+  - reviewer/holdout/budget_curve.csv
+  - reviewer/holdout/lift_ci.csv
+  - reviewer/holdout/lift_ci_tod.csv
+  - reviewer/gb_tune.csv
+  - reviewer/sector_benchmark.csv
+  - reviewer/live_vs_chance_paper.csv
+  - reviewer/live_vs_chance_full.csv
+  - reviewer/ticker_match_summary.csv
 
 http:
   # SEC requires a descriptive User-Agent with a contact address, and caps
