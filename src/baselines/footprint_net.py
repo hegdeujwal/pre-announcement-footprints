@@ -14,7 +14,8 @@ What it reads
 For one stock at one hour: the last `length` bars of that stock, oldest first,
 each described by the configured `channels` (backward-looking features
 already in the frame) plus two clock inputs — bars left to the session close,
-and weekday. Nothing after the hour, no news, no label column. Missing bars at
+and weekday (`clock_inputs`; a run can be trained without them). Nothing
+after the hour, no news, no label column. Missing bars at
 the start of a series are zero rows, "nothing unusual", as in the template.
 
 The network
@@ -47,6 +48,10 @@ from src.baselines.base import Baseline
 from src.utils.timeutils import get_market_calendar, seconds_to_session_close
 
 HOUR = 3600
+#: The clock inputs a run without `clock_inputs` in its manifest was trained
+#: with — every run made before 2026-11-30.
+DEFAULT_CLOCK = ("bars_to_close", "weekday")
+CLOCK_INPUTS = frozenset(DEFAULT_CLOCK)
 #: Bars in an XNYS session; the clock input is scaled into [0, 1] by it.
 SESSION_BARS = 7
 #: Rows scored per forward pass. Memory only, moves no number.
@@ -64,13 +69,26 @@ def bars_to_close(ts: np.ndarray, cfg: dict) -> np.ndarray:
     return np.floor(secs / HOUR)
 
 
-def bar_inputs(frame: pd.DataFrame, cfg: dict) -> np.ndarray:
-    """(n_rows, n_channels + 2) float32 inputs for every row, row by row.
+def clock_inputs(cfg: dict) -> list[str]:
+    """The configured clock inputs, checked. Missing key = the original pair."""
+    clock = list(knobs(cfg).get("clock_inputs", DEFAULT_CLOCK))
+    unknown = [c for c in clock if c not in CLOCK_INPUTS]
+    if unknown:
+        raise ValueError(f"footprint_net: unknown clock input(s) {unknown}; "
+                         f"known: {sorted(CLOCK_INPUTS)}")
+    return clock
+
+
+def bar_inputs(frame: pd.DataFrame, cfg: dict,
+               clock: list[str] | tuple[str, ...] | None = None) -> np.ndarray:
+    """(n_rows, n_channels + len(clock)) float32 inputs for every row.
 
     Each row reads only its own bar's features, so a window assembled from
-    these rows contains nothing later than its last bar.
+    these rows contains nothing later than its last bar. `clock` defaults to
+    the configured `clock_inputs`; a scored run passes its manifest's list.
     """
     k = knobs(cfg)
+    clock = clock_inputs(cfg) if clock is None else list(clock)
     missing = [c for c in k["channels"] if c not in frame.columns]
     if missing:
         raise ValueError(f"footprint_net: frame has no {missing} column(s) — "
@@ -78,9 +96,15 @@ def bar_inputs(frame: pd.DataFrame, cfg: dict) -> np.ndarray:
     X = frame[k["channels"]].to_numpy(dtype="float64")
     X = np.clip(np.nan_to_num(X, nan=0.0), -k["clip"], k["clip"])
     ts = frame["ts_utc"].astype("int64").to_numpy()
-    close = np.nan_to_num(bars_to_close(ts, cfg), nan=0.0) / (SESSION_BARS - 1)
-    weekday = pd.to_datetime(ts, unit="s", utc=True).dayofweek.to_numpy() / 4.0
-    return np.column_stack([X, close, weekday]).astype("float32")
+    cols = [X]
+    for name in clock:
+        if name == "bars_to_close":
+            cols.append(np.nan_to_num(bars_to_close(ts, cfg), nan=0.0) / (SESSION_BARS - 1))
+        elif name == "weekday":
+            cols.append(pd.to_datetime(ts, unit="s", utc=True).dayofweek.to_numpy() / 4.0)
+        else:
+            raise ValueError(f"footprint_net: unknown clock input {name!r}")
+    return np.column_stack(cols).astype("float32")
 
 
 def ticker_series(frame: pd.DataFrame, by: str = "ticker"):
@@ -156,6 +180,10 @@ def load_run(run_dir: Path, cfg: dict):
     if manifest["channels"] != knobs(cfg)["channels"]:
         raise ValueError(f"{run_dir}: trained on channels {manifest['channels']}, "
                          f"config now says {knobs(cfg)['channels']}")
+    clock = manifest.get("clock_inputs", list(DEFAULT_CLOCK))
+    if manifest["n_inputs"] != len(manifest["channels"]) + len(clock):
+        raise ValueError(f"{run_dir}: n_inputs {manifest['n_inputs']} does not "
+                         f"match {len(manifest['channels'])} channels + clock {clock}")
     model = build_model(manifest["n_inputs"], cfg, len(manifest["targets"]))
     model.load_state_dict(torch.load(weights, map_location="cpu"))
     model.eval()
@@ -177,6 +205,9 @@ class FootprintDetector(Baseline):
             raise ValueError(f"{run_dir}: a detect head needs a fine-tuned run, "
                              f"this is stage {self.manifest.get('stage')!r}")
         self.name = name or f"footprint_{mode}[{Path(run_dir).name}]"
+        # Scored with the clock inputs it was TRAINED with, whatever the
+        # config says now.
+        self.clock = list(self.manifest.get("clock_inputs", DEFAULT_CLOCK))
 
     def score(self, frame: pd.DataFrame, by: str = "ticker") -> pd.Series:
         import torch
@@ -186,7 +217,7 @@ class FootprintDetector(Baseline):
         scored = []
         with torch.no_grad():
             for _, block in ticker_series(frame, by):
-                X = bar_inputs(block, self.cfg)
+                X = bar_inputs(block, self.cfg, clock=self.clock)
                 out = np.full(len(block), np.nan)
                 if self.mode == "detect":
                     ends = np.arange(len(block))

@@ -604,6 +604,36 @@ baselines:
     # genuinely early. volume_zscore.min_wait_hours overrides this per baseline
     # where P5-03's tuning calls for it.
     min_wait_hours: 0
+  cusum_tod:
+    # CUSUM on volume_tod_z (reviewer item #3, added 2026-11-30). The raw-z
+    # pair (k=1.5, h=1.5) does not carry over: volume_tod_z rarely exceeds
+    # 1.5, so the statistic sits at zero and every window ties (lift 1.0,
+    # recall 1.0 in the smoke run). Tuned by the SAME procedure and grids as
+    # `cusum` — tune_cusum on the all-hours validation frame — via
+    # `python -m src.baselines.reviewer_review --tune-cusum-tod`, and written
+    # here before the holdout is read. null = not tuned yet; the review
+    # refuses to run the row then.
+    # TUNED 2026-11-30 on validation (32 pairs, data/logs/cusum-tod-tune.log):
+    # k=1.0, h=1.0 — h again the smallest legal value (h == k), as for the
+    # raw-z pair. All-hours validation precision 0.0200 (4.3x the 0.00461
+    # floor) vs raw-z CUSUM's 0.0323: the clock's share is gone. Budget-implied
+    # cut 1.560; recall 0.123; median lead 19.8 trading hours.
+    drift: 1.0
+    threshold: 1.0
+  calendar_only:
+    # The calendar null (src/baselines/calendar_only.py, added 2026-11-30 for
+    # reviewer item #4): ranks every hour by its calendar bucket's rate of
+    # TRAIN-split filings per session, nothing else. Two variants:
+    #   weekday         - the only calendar fact FootprintNet's inputs carry
+    #   weekday+quarter - also the week of the calendar quarter (0-13), where
+    #                     earnings cluster; more than any detector here can see
+    # On closing-bar windows clock_only is worth nothing; these are not, so a
+    # detector that does not beat them may be reading the calendar.
+    # `seed` only drives the tie-breaking jitter.
+    variants:
+      calendar_weekday: [weekday]
+      calendar_weekday_quarter: [weekday, week_of_quarter]
+    seed: 0
   clock_only:
     # The clock null (src/baselines/clock_only.py, added 2026-10-18): ranks
     # every hour by -seconds to the session close, nothing else. 84% of
@@ -774,6 +804,16 @@ baselines:
     # runs_dir - under data/, gitignored
     channels: [volume_logz, volume_tod_z, ret_rel_1h, range_z, candle_body,
                gap_open, volatility]
+    # clock_inputs - the clock inputs added in code after the channels, in
+    #            order. Every run records its own list in its manifest and is
+    #            scored with that list, so changing this never changes an old
+    #            run. Added 2026-11-30 for reviewer item #4: Stage 2's
+    #            negatives are matched on bar-of-session but NOT on weekday, and
+    #            earnings cluster on weekdays, so part of the earnings result
+    #            could be calendar. `footprint_train --no-clock` trains with an
+    #            empty list into runs named with `no_clock_suffix`.
+    clock_inputs: [bars_to_close, weekday]
+    no_clock_suffix: "-noclock"
     length: 48
     clip: 10.0
     hidden: 64

@@ -39,6 +39,7 @@ Usage:
   python -m src.baselines.footprint_train                 # every seed, all stages
   python -m src.baselines.footprint_train --seeds 42 --stage pretrain
   python -m src.baselines.footprint_train --learning-curve     # scratch, every share
+  python -m src.baselines.footprint_train --no-clock           # no clock inputs (#4)
 """
 
 from __future__ import annotations
@@ -174,10 +175,19 @@ def share_of_positives(data: Prepared, fraction: float, seed: int) -> np.ndarray
     return np.sort(pos[order[:keep]])
 
 
-def run_name(seed: int, init: str, fraction: float = 1.0) -> str:
-    """`s42-scratch`, or `s42-scratch-f25` for a learning-curve share."""
+def run_name(seed: int, init: str, fraction: float = 1.0, suffix: str = "") -> str:
+    """`s42-scratch`, `s42-scratch-f25` for a learning-curve share, and
+    `s42-scratch-noclock` with a suffix (a run without clock inputs)."""
     base = f"s{seed}-{init}"
-    return base if fraction == 1 else f"{base}-f{round(fraction * 100):d}"
+    base = base if fraction == 1 else f"{base}-f{round(fraction * 100):d}"
+    return base + suffix
+
+
+def without_clock(cfg: dict) -> tuple[dict, str]:
+    """(cfg with no clock inputs, the run-name suffix that marks it)."""
+    out = copy.deepcopy(cfg)
+    out["baselines"]["footprint_net"]["clock_inputs"] = []
+    return out, str(F.knobs(cfg)["no_clock_suffix"])
 
 
 def inner_cutoff(cfg: dict, conn) -> int:
@@ -316,6 +326,7 @@ def _manifest(cfg, data, seed, stage, init, history, elapsed, extra) -> dict:
     k = F.knobs(cfg)
     return {"stage": stage, "init": init, "seed": seed,
             "channels": list(k["channels"]), "n_inputs": int(data.X.shape[1]),
+            "clock_inputs": F.clock_inputs(cfg),
             "targets": data.targets, "length": data.L,
             "target_mean": [float(v) for v in data.target_mean],
             "target_sd": [float(v) for v in data.target_sd],
@@ -337,10 +348,18 @@ def main() -> None:
     ap.add_argument("--learning-curve", action="store_true",
                     help="fine-tune from scratch on every footprint_net."
                          "learning_curve.fractions share instead")
+    ap.add_argument("--skip-scratch", action="store_true",
+                    help="fine-tune from the Stage 1 weights only, not from scratch")
+    ap.add_argument("--no-clock", action="store_true",
+                    help="train without the clock inputs (reviewer item #4), "
+                         "into runs named with footprint_net.no_clock_suffix")
     args = ap.parse_args()
 
     cfg = load_config()
     conn = db.get_conn(cfg["paths"]["db"])
+    suffix = ""
+    if args.no_clock:
+        cfg, suffix = without_clock(cfg)
     k = F.knobs(cfg)
     seeds = args.seeds or list(k["seeds"])
     runs = Path(k["runs_dir"])
@@ -355,21 +374,22 @@ def main() -> None:
         lc = k["learning_curve"]
         for seed in seeds:
             for fraction in lc["fractions"]:
-                run_dir = runs / run_name(seed, lc["init"], fraction)
+                run_dir = runs / run_name(seed, lc["init"], fraction, suffix)
                 if (run_dir / "manifest.json").exists():
                     print(f"  {run_dir.name} exists, skipped")
                     continue
-                init = runs / f"s{seed}-pretrain" if lc["init"] == "pretrained" else None
+                init = runs / f"s{seed}-pretrain{suffix}" if lc["init"] == "pretrained" else None
                 finetune(data, cfg, seed, run_dir, init, fraction=fraction)
         print(f"done ({time.time() - started:.0f}s)")
         return
     for seed in seeds:
-        pre_dir = runs / f"s{seed}-pretrain"
+        pre_dir = runs / f"s{seed}-pretrain{suffix}"
         if args.stage in ("pretrain", "all"):
             pretrain(data, cfg, seed, pre_dir)
         if args.stage in ("finetune", "all"):
-            finetune(data, cfg, seed, runs / f"s{seed}-pretrained", pre_dir)
-            finetune(data, cfg, seed, runs / f"s{seed}-scratch", None)
+            finetune(data, cfg, seed, runs / f"s{seed}-pretrained{suffix}", pre_dir)
+            if not args.skip_scratch:
+                finetune(data, cfg, seed, runs / f"s{seed}-scratch{suffix}", None)
     print(f"done ({time.time() - started:.0f}s)")
 
 
