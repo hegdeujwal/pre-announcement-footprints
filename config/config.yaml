@@ -886,6 +886,15 @@ baselines:
     n_estimators: 400
     max_depth: 4
     learning_rate: 0.05
+    # Reviewer item (2026-11-30): the values above were fixed, never tuned.
+    # `python -m src.baselines.gb_tune` fits every point below on TRAIN and
+    # ranks it by all-hours validation precision at the budget, the rule the
+    # other detectors were tuned by. The values above stay as published; the
+    # winner is recorded under `gradient_boosting_tuned`.
+    tune_grid:
+      n_estimators: [200, 400, 800]
+      max_depth: [3, 4, 6]
+      learning_rate: [0.03, 0.05, 0.1]
     # Fixed so a rerun reproduces the reported number exactly; a test asserts
     # two fits on the same data give identical scores.
     random_state: 42
@@ -916,6 +925,9 @@ baselines:
     # It encodes how the window was CUT, not what the market did.
     exclude_features: [days_since_last_8k, days_since_last_earnings,
                        trading_hours_to_close]
+  # The gb_tune winner (n_estimators, max_depth, learning_rate), recorded
+  # after the validation grid and before the holdout is read. null = not yet.
+  gradient_boosting_tuned: null
 
 # ------------------------------------------------------------
 # The live monitor (Phase 7)
@@ -1105,6 +1117,10 @@ eval:
   # Precision at a fixed alert budget is the headline number. Plain accuracy is
   # meaningless here: the base rate is ~0.3% and "nothing coming" scores 99.7%.
   alert_budget_per_stock_per_month: 2
+  # Reviewer items #6/#7 (2026-11-30): precision, lift and lead time swept over
+  # these budgets (src/eval/budget_curve.py). The headline stays at 2; the
+  # sweep passes its budget explicitly and never changes the value above.
+  curve_budgets: [0.5, 1, 2, 4, 8]
   report_action_distribution: true # guards against a degenerate always-wait detector
   split_by: [scheduled, unscheduled, item_code]
   calibration: [brier, ece]

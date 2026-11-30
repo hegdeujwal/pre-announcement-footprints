@@ -141,7 +141,8 @@ class CUSUM(Baseline):
 
 def tune_cusum(cfg: dict, frame: pd.DataFrame, conn=None,
                drift_grid: list[float] | None = None,
-               threshold_grid: list[float] | None = None) -> CusumOperatingPoint:
+               threshold_grid: list[float] | None = None,
+               feature: str = FEATURE) -> CusumOperatingPoint:
     """Choose `k` and `h` by a recorded 2-D sweep on the given frame.
 
     **The procedure, written down so nobody can say it was hand-picked:**
@@ -163,7 +164,9 @@ def tune_cusum(cfg: dict, frame: pd.DataFrame, conn=None,
        because a precision figure without its floor cannot be read.
 
     `conn` is passed through to `predict()`, so the sealed test split is
-    refused here as everywhere.
+    refused here as everywhere. `feature` is the per-bar score accumulated —
+    the raw volume z-score by default, `volume_tod_z` for the time-of-day-
+    adjusted variant (reviewer item #3, tuned by the same procedure).
     """
     c = cfg["baselines"]["cusum"]
     drift_grid = drift_grid or c["drift_grid"]
@@ -193,7 +196,7 @@ def tune_cusum(cfg: dict, frame: pd.DataFrame, conn=None,
             if h < k:
                 continue
             evaluated += 1
-            model = CUSUM(cfg, drift=k, threshold=h)
+            model = CUSUM(cfg, drift=k, threshold=h, feature=feature)
             scored = model.predict(frame, threshold=float("inf"), conn=conn,
                                    context=f"cusum tune k={k} h={h}")
             budget = precision_at_alert_budget(scored)
