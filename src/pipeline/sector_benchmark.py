@@ -1,0 +1,175 @@
+"""The materiality filter against a sector ETF instead of SPY (reviewer item).
+
+The study keeps an event when the stock's move over the 24 hours after t0,
+minus SPY's move over the same span, is at least 3% in absolute value. A
+reviewer asked whether a sector benchmark would change that set: a bank that
+falls 4% on a day banks fell 3% is not news about the bank.
+
+This re-runs `materiality.measure` — the identical function, horizon and
+rule — with the benchmark swapped for the stock's SPDR sector ETF, on every
+event the study measured (material or not), and counts:
+
+* events material under both, under SPY only, under the sector ETF only;
+* the same split scheduled / unscheduled, and per study split.
+
+Sector comes from the SEC SIC code in the cached EDGAR submissions file,
+mapped by `eval.sector_benchmark.etf_by_sic_prefix` (longest prefix wins). A
+stock with no SIC or no match keeps SPY and is counted. ETF bars are fetched
+with the market collector's yfinance settings into `raw_dir` and cached; they
+never enter `bars`, whose snapshot is frozen.
+
+Usage:
+  python -m src.pipeline.sector_benchmark            # fetch (once), measure, report
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import time
+from pathlib import Path
+
+import pandas as pd
+
+from src.pipeline.materiality import BarSeries, interval_seconds, measure
+from src.utils.config import load_config
+from src.utils.timeutils import date_str_to_ts, ts_to_dt
+
+
+def knobs(cfg: dict) -> dict:
+    return cfg["eval"]["sector_benchmark"]
+
+
+def sector_etf(sic: str | None, prefixes: dict[str, str]) -> str | None:
+    """Longest SIC prefix in `prefixes`, or None."""
+    if not sic:
+        return None
+    sic = str(sic)
+    for n in range(len(sic), 0, -1):
+        if sic[:n] in prefixes:
+            return prefixes[sic[:n]]
+    return None
+
+
+def company_sic(cik: str, raw_root: str = "data/raw/edgar/data.sec.gov/submissions") -> str | None:
+    path = Path(raw_root) / f"CIK{int(cik):010d}.json"
+    if not path.exists():
+        return None
+    return str(json.loads(path.read_text()).get("sic") or "") or None
+
+
+def fetch_etf_bars(cfg: dict, etfs: list[str]) -> dict[str, BarSeries]:
+    """Hourly bars per ETF, cached as parquet in raw_dir; fetched once."""
+    import yfinance as yf
+
+    from src.collectors.market import df_to_rows
+
+    k = knobs(cfg)
+    interval = cfg["market"]["interval"]
+    raw = Path(k["raw_dir"])
+    raw.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for etf in sorted(set(etfs)):
+        path = raw / f"{etf}-{interval}.parquet"
+        if not path.exists():
+            hist = yf.Ticker(etf).history(
+                start=ts_to_dt(date_str_to_ts(k["bars_start"])),
+                end=ts_to_dt(date_str_to_ts(k["bars_end"])),
+                interval=interval, auto_adjust=True)
+            rows = df_to_rows(hist, etf, interval)
+            if not rows:
+                raise SystemExit(f"sector_benchmark: {etf} returned no bars — "
+                                 f"refusing to measure against nothing")
+            pd.DataFrame(rows).to_parquet(path, index=False)
+            time.sleep(float(cfg["market"]["min_interval_s"]))
+        df = pd.read_parquet(path)
+        # df_to_rows -> (ticker, ts_utc, open, high, low, close, volume, interval)
+        cols = list(df.columns)
+        ts, o, c = df[cols[1]], df[cols[2]], df[cols[5]]
+        out[etf] = BarSeries(list(zip(ts.astype(int), o.astype(float), c.astype(float))),
+                             interval_seconds(interval))
+    return out
+
+
+def stock_series(conn, ticker: str, interval: str) -> BarSeries | None:
+    rows = conn.execute("SELECT ts_utc, open, close FROM bars WHERE ticker = ? "
+                        "AND interval = ? ORDER BY ts_utc", (ticker, interval)).fetchall()
+    return BarSeries([tuple(r) for r in rows], interval_seconds(interval)) if rows else None
+
+
+def run(cfg: dict, conn) -> pd.DataFrame:
+    k = knobs(cfg)
+    interval = cfg["market"]["interval"]
+    cut = float(cfg["materiality"]["min_abs_return"])
+    comps = conn.execute("SELECT ticker, cik FROM companies WHERE in_universe = 1").fetchall()
+    etf_of = {t: sector_etf(company_sic(cik), k["etf_by_sic_prefix"]) for t, cik in comps}
+    etfs = fetch_etf_bars(cfg, [e for e in etf_of.values() if e])
+    spy = cfg["market"]["benchmark"]
+    events = pd.read_sql(
+        "SELECT event_id, ticker, t0_utc, is_scheduled, abs_return, is_material, "
+        "exclude_reason FROM events WHERE abs_return IS NOT NULL", conn)
+    rows = []
+    for ticker, g in events.groupby("ticker"):
+        s = stock_series(conn, ticker, interval)
+        bench = stock_series(conn, spy, interval)
+        etf = etf_of.get(ticker)
+        for r in g.itertuples():
+            spy_move = measure(cfg, {ticker: s, spy: bench}, ticker, int(r.t0_utc))
+            row = {"event_id": r.event_id, "ticker": ticker, "t0_utc": int(r.t0_utc),
+                   "is_scheduled": bool(r.is_scheduled), "etf": etf or spy,
+                   "spy_rel": spy_move.adjusted,
+                   "stored_abs_return": r.abs_return}
+            if etf:
+                c2 = copy.deepcopy(cfg)
+                c2["market"]["benchmark"] = etf
+                m = measure(c2, {ticker: s, etf: etfs[etf]}, ticker, int(r.t0_utc))
+                row["sector_rel"] = m.adjusted if m.benchmark_applied else None
+            else:
+                row["sector_rel"] = spy_move.adjusted
+            rows.append(row)
+    out = pd.DataFrame(rows)
+    out["material_spy"] = out["spy_rel"].abs() >= cut
+    out["material_sector"] = out["sector_rel"].abs() >= cut
+    return out
+
+
+def summary(out: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for name, g in (("all", out), ("scheduled", out[out.is_scheduled]),
+                    ("unscheduled", out[~out.is_scheduled])):
+        g = g.dropna(subset=["sector_rel"])
+        both = int((g.material_spy & g.material_sector).sum())
+        spy_only = int((g.material_spy & ~g.material_sector).sum())
+        sec_only = int((~g.material_spy & g.material_sector).sum())
+        n_spy = both + spy_only
+        rows.append({"slice": name, "measured": len(g), "material_spy": n_spy,
+                     "material_sector": both + sec_only, "both": both,
+                     "spy_only": spy_only, "sector_only": sec_only,
+                     "changed": spy_only + sec_only,
+                     "changed_share_of_spy_material": (spy_only + sec_only) / n_spy
+                     if n_spy else float("nan")})
+    return pd.DataFrame(rows)
+
+
+def main() -> None:
+    from src import db
+
+    cfg = load_config()
+    conn = db.get_conn(cfg["paths"]["db"])
+    out = run(cfg, conn)
+    dest = Path(cfg["paths"]["processed"]) / "reviewer"
+    dest.mkdir(parents=True, exist_ok=True)
+    out.to_parquet(dest / "sector_benchmark_events.parquet", index=False)
+    s = summary(out)
+    s.to_csv(dest / "sector_benchmark.csv", index=False)
+    stored_ok = (out["spy_rel"] - out["stored_abs_return"].where(
+        out["spy_rel"] >= 0, -out["stored_abs_return"])).abs().max()
+    print(f"universe stocks on SPY (no sector): {(out.etf == cfg['market']['benchmark']).groupby(out.ticker).first().sum()}")
+    print(f"max |SPY-relative re-measure - stored|: {stored_ok:.2e}")
+    print(out.groupby("etf").size().to_string())
+    print(s.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+
+
+if __name__ == "__main__":
+    main()

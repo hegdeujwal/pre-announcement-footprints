@@ -35,3 +35,12 @@ def test_review_refuses_an_untuned_tod_cusum(cfg):
         for _ in rows:
             pass
 
+
+def test_sector_etf_takes_the_longest_prefix():
+    from src.pipeline.sector_benchmark import sector_etf
+    m = {"28": "XLB", "283": "XLV", "2844": "XLP"}
+    assert sector_etf("2834", m) == "XLV"
+    assert sector_etf("2844", m) == "XLP"
+    assert sector_etf("2810", m) == "XLB"
+    assert sector_etf("9999", m) is None
+    assert sector_etf(None, m) is None

@@ -1194,6 +1194,97 @@ eval:
     seed: 0
     ci: 0.95
     out: discovery
+  # Sector benchmark (src/pipeline/sector_benchmark.py, reviewer item, added
+  # 2026-11-30): the 3% materiality filter re-measured against each stock's
+  # SPDR sector ETF instead of SPY, to count how many events change status.
+  # Analysis only — the study's labels are not rebuilt. Sector from the SEC
+  # SIC code in the cached submissions file; the LONGEST matching prefix
+  # below wins; a stock with no SIC or no match keeps SPY (counted). The
+  # map is a rough GICS proxy written before any count was read. ETF bars are
+  # fetched with the collector's yfinance settings into raw_dir, never into
+  # `bars` (whose snapshot is frozen).
+  sector_benchmark:
+    raw_dir: data/raw/sector-etf
+    etf_by_sic_prefix:
+      "10": XLB
+      "12": XLB
+      "13": XLE
+      "14": XLB
+      "15": XLI
+      "153": XLY
+      "16": XLI
+      "17": XLI
+      "20": XLP
+      "21": XLP
+      "22": XLY
+      "23": XLY
+      "24": XLB
+      "25": XLY
+      "26": XLB
+      "27": XLC
+      "28": XLB
+      "283": XLV
+      "2844": XLP
+      "29": XLE
+      "30": XLB
+      "31": XLY
+      "32": XLB
+      "33": XLB
+      "34": XLI
+      "35": XLI
+      "357": XLK
+      "36": XLI
+      "366": XLK
+      "367": XLK
+      "37": XLI
+      "371": XLY
+      "375": XLY
+      "38": XLI
+      "381": XLK
+      "382": XLK
+      "384": XLV
+      "385": XLV
+      "39": XLY
+      "40": XLI
+      "41": XLI
+      "42": XLI
+      "44": XLI
+      "45": XLI
+      "46": XLE
+      "47": XLI
+      "48": XLC
+      "49": XLU
+      "50": XLI
+      "51": XLP
+      "52": XLY
+      "53": XLY
+      "54": XLP
+      "55": XLY
+      "56": XLY
+      "57": XLY
+      "58": XLY
+      "59": XLY
+      "60": XLF
+      "61": XLF
+      "62": XLF
+      "63": XLF
+      "64": XLF
+      "65": XLRE
+      "67": XLF
+      "6798": XLRE
+      "70": XLY
+      "72": XLY
+      "73": XLI
+      "737": XLK
+      "78": XLC
+      "79": XLY
+      "80": XLV
+      "82": XLY
+      "83": XLV
+      "87": XLI
+      "8731": XLV
+    bars_start: "2025-08-25"
+    bars_end: "2026-10-25"
   # Item guesses from the analog memory (src/eval/analog_items.py, added
   # 2026-10-18): does the nearest past case name the right 8-K item, against
   # bar-blind guesses? The bootstrap resamples EVENTS. `seed` also drives the
