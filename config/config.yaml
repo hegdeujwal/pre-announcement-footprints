@@ -927,7 +927,15 @@ baselines:
                        trading_hours_to_close]
   # The gb_tune winner (n_estimators, max_depth, learning_rate), recorded
   # after the validation grid and before the holdout is read. null = not yet.
-  gradient_boosting_tuned: null
+  # TUNED 2026-12-01 (data/processed/reviewer/gb_tune.csv, 27 points): 400
+  # trees, depth 3, lr 0.05 — all-hours validation lift 2.13x vs 1.64x for the
+  # published (400, 4, 0.05). Three points tied at 2.126x; the documented
+  # tie-break (closing-bar precision) chose this one. The grid is flat: every
+  # point sits between 1.47x and 2.13x.
+  gradient_boosting_tuned:
+    n_estimators: 400
+    max_depth: 3
+    learning_rate: 0.05
 
 # ------------------------------------------------------------
 # The live monitor (Phase 7)
