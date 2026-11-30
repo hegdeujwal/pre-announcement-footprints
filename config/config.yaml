@@ -1186,6 +1186,9 @@ eval:
     min_quiet_closing: 20
     normal_gap_days: 7
     unusual_top_share: 0.2
+    # Reviewer item #9 (2026-11-30): the size test again on events whose |move|
+    # is at least each value. 0 = no filter, which is the main table.
+    size_cutoffs: [0.0, 0.01, 0.02, 0.03, 0.05]
     min_item_events: 15
     bootstrap: 2000
     seed: 0

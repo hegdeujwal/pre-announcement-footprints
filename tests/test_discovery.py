@@ -165,3 +165,15 @@ def test_curve_summary_ranges_over_seeds():
     full = s[(s["fraction"] == 1.0) & (s["slice"] == "unscheduled")].iloc[0]
     assert full.n_seeds == 2 and full.lift_min <= full.lift_mean <= full.lift_max
     assert set(s["fraction"]) == {0.5, 1.0} and s["volume_zscore_lift"].notna().all()
+
+
+def test_cutoff_table_filters_on_the_move_and_zero_is_the_main_table():
+    scores, events = leak_fixture(True, n_stocks=80)
+    t = E.cutoff_table(scores, events, KNOBS, [0.0, 0.05])
+    main = E.leak_table(scores, events, KNOBS).iloc[0]
+    zero = t[t.min_abs_move == 0.0].iloc[0]
+    assert zero.n_events == main.n_events
+    assert zero.rho_size_partial == pytest.approx(main.rho_size_partial)
+    cut = t[t.min_abs_move == 0.05].iloc[0]
+    assert cut.n_events == int((events["move"].abs() >= 0.05).sum())
+    assert cut.n_events < zero.n_events

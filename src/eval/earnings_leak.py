@@ -149,3 +149,53 @@ def leak_table(scores: pd.DataFrame, events: pd.DataFrame, knobs: dict) -> pd.Da
             row.update({key: value, f"{key}_lo": lo, f"{key}_hi": hi})
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def cutoff_table(scores: pd.DataFrame, events: pd.DataFrame, knobs: dict,
+                 cutoffs: list[float]) -> pd.DataFrame:
+    """`leak_table` again with only the events whose |move| is at least each
+    cut-off (reviewer item #9). Cut-off 0 is the main, unfiltered table.
+
+    Filtering on the move restricts the range of the very variable the size
+    test correlates with, so the correlation is expected to shrink as the
+    cut-off rises; the table shows by how much. Percentiles are unaffected:
+    a stock's normal is built from its quiet bars, not from its events.
+    """
+    out = []
+    for cut in cutoffs:
+        kept = events[events["move"].abs() >= float(cut)]
+        out.append(leak_table(scores, kept, knobs).assign(min_abs_move=float(cut)))
+    return pd.concat(out, ignore_index=True)
+
+
+def main() -> None:
+    """Re-read the saved discovery scores and write `earnings_cutoffs.csv`."""
+    import argparse
+    from pathlib import Path
+
+    from src.utils.config import load_config
+
+    ap = argparse.ArgumentParser(description=cutoff_table.__doc__)
+    ap.add_argument("--split", default="val", choices=["val", "holdout"])
+    ap.add_argument("--detectors", nargs="*", default=None,
+                    help="regex per detector to keep (default: all but the "
+                         "learning-curve runs)")
+    args = ap.parse_args()
+    cfg = load_config()
+    k = cfg["eval"]["discovery"]
+    base = Path(cfg["paths"]["processed"]) / k["out"] / args.split
+    scores = pd.read_parquet(base / "scores.parquet")
+    keep = scores["detector"].str.contains(r"_f\d+\[", regex=True)
+    scores = scores[~keep]
+    if args.detectors:
+        scores = scores[scores["detector"].str.match("|".join(args.detectors))]
+    events = pd.read_parquet(base / "earnings.parquet")
+    table = cutoff_table(scores, events, k, list(k["size_cutoffs"]))
+    table.to_csv(base / "earnings_cutoffs.csv", index=False)
+    cols = ["min_abs_move", "detector", "n_events", "rho_size_partial",
+            "rho_size_partial_lo", "rho_size_partial_hi"]
+    print(table[cols].to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+
+
+if __name__ == "__main__":
+    main()
