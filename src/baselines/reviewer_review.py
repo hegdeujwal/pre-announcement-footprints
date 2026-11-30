@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import re
 import time
 from pathlib import Path
 
@@ -151,13 +152,18 @@ def tune_cusum_tod(cfg: dict, conn, tickers: list[str] | None = None):
 
 
 def run(cfg: dict, conn, split: str, out_dir: Path, seeds: list[int],
-        tickers: list[str] | None = None) -> dict[str, pd.DataFrame]:
+        tickers: list[str] | None = None,
+        rows: str | None = None) -> dict[str, pd.DataFrame]:
     cfg_off, cfg_on = configs(cfg)
     variant = "news_adjusted"
     frame = load_frame(cfg, conn, split, tickers)
 
     comp_same, within_same, lead, lead_same, windows, curves = [], [], [], [], [], []
     for family, model in detectors(cfg_off, cfg_on, seeds, conn=conn):
+        # `rows`: a regex on the row name, to score a subset in a second pass
+        # (keep always_quiet in every pass: lift is read against it).
+        if rows and not re.search(rows, model.name):
+            continue
         started = time.time()
         pred = model.predict(frame, threshold=float("inf"), conn=conn,
                              context=f"reviewer_review/{model.name}")
@@ -198,6 +204,8 @@ def main() -> None:
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--limit-tickers", type=int, default=None,
                     help="first N in-universe tickers only (smoke run)")
+    ap.add_argument("--rows", default=None,
+                    help="regex: score only matching rows (keep always_quiet)")
     ap.add_argument("--tune-cusum-tod", action="store_true",
                     help="tune CUSUM on volume_tod_z on validation and print k, h")
     args = ap.parse_args()
@@ -224,7 +232,7 @@ def main() -> None:
             "SELECT ticker FROM companies WHERE in_universe = 1 "
             "ORDER BY ticker LIMIT ?", (args.limit_tickers,))]
     started = time.time()
-    out = run(cfg, conn, args.split, out_dir, seeds, tickers=tickers)
+    out = run(cfg, conn, args.split, out_dir, seeds, tickers=tickers, rows=args.rows)
 
     comp = out["comparison_same_hour"]
     lead = out["lead_time_same_hour"].set_index(["baseline", "slice"])
