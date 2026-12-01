@@ -635,6 +635,12 @@ baselines:
     # genuinely early. volume_zscore.min_wait_hours overrides this per baseline
     # where P5-03's tuning calls for it.
     min_wait_hours: 0
+  cusum_boundary_check:
+    # Paper review round 3 (2026-12-01): CUSUM re-scored on the CORRECTED test
+    # frame at the pre-2026-09-10 boundary (1.0) and at the reported one (1.5),
+    # drift from `cusum`. Not a tuning run — both values are already on record;
+    # the 1.5 row must reproduce Table 4. src/baselines/cusum_boundary_check.py.
+    thresholds: [1.0, 1.5]
   cusum_tod:
     # CUSUM on volume_tod_z (reviewer item #3, added 2026-11-30). The raw-z
     # pair (k=1.5, h=1.5) does not carry over: volume_tod_z rarely exceeds
@@ -1244,6 +1250,9 @@ eval:
   # `bars` (whose snapshot is frozen).
   sector_benchmark:
     raw_dir: data/raw/sector-etf
+    # Holdout events with sector-ETF materiality (paper review round 3), under
+    # paths.processed; read by `reviewer_review --events`.
+    holdout_out: holdout/events-sector.parquet
     etf_by_sic_prefix:
       "10": XLB
       "12": XLB

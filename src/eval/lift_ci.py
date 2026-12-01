@@ -29,6 +29,7 @@ lucky seed cannot carry it.
 
 Usage:
   python -m src.eval.lift_ci data/processed/footprint-net/holdout/windows_same_hour.parquet
+  python -m src.eval.lift_ci WINDOWS --references calendar_weekday_quarter --out X.csv
 """
 
 from __future__ import annotations
@@ -146,11 +147,14 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("windows", help="windows parquet written by a review runner")
     ap.add_argument("--out", default=None, help="default: lift_ci.csv beside it")
+    ap.add_argument("--references", nargs="+", default=None,
+                    help="reference detector groups; default eval.lift_ci.references")
     args = ap.parse_args()
 
     knobs = load_config()["eval"]["lift_ci"]
     windows = pd.read_parquet(args.windows)
-    table = paired_intervals(windows, list(knobs["references"]),
+    refs = list(args.references or knobs["references"])
+    table = paired_intervals(windows, refs,
                              n_boot=int(knobs["bootstrap"]), seed=int(knobs["seed"]),
                              ci=float(knobs["ci"]))
     out = Path(args.out or Path(args.windows).with_name("lift_ci.csv"))

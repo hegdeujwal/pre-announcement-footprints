@@ -26,6 +26,10 @@ Usage:
   python -m src.baselines.reviewer_review                          # validation
   python -m src.baselines.reviewer_review --split holdout --reason "..."
   python -m src.eval.lift_ci data/processed/reviewer/holdout/windows_same_hour.parquet
+  # Table 6 under the sector-ETF target (round 3):
+  python -m src.baselines.reviewer_review --split holdout --reason "..." \
+      --events data/processed/holdout/events-sector.parquet \
+      --out-dir data/processed/reviewer/holdout-sector --rows "REGEX"
 """
 
 from __future__ import annotations
@@ -76,7 +80,8 @@ def footprint_rows(cfg_on: dict, seeds: list[int]):
                     print(f"  (missing {path}, row skipped)")
 
 
-def detectors(cfg_off: dict, cfg_on: dict, seeds: list[int], conn=None):
+def detectors(cfg_off: dict, cfg_on: dict, seeds: list[int], conn=None,
+              with_gb: bool = True):
     tod = cfg_off["baselines"]["cusum_tod"]
     if tod.get("drift") is None or tod.get("threshold") is None:
         raise SystemExit("baselines.cusum_tod is not tuned yet: run "
@@ -95,7 +100,8 @@ def detectors(cfg_off: dict, cfg_on: dict, seeds: list[int], conn=None):
     yield "pure technical", CUSUM(cfg_off, drift=float(tod["drift"]),
                                   threshold=float(tod["threshold"]),
                                   feature=TOD_FEATURE, name="cusum_tod")
-    yield from gradient_boosting_rows(cfg_off, conn)
+    if with_gb:  # fitting it is the slow part; skipped when --rows excludes it
+        yield from gradient_boosting_rows(cfg_off, conn)
     yield from footprint_rows(cfg_on, seeds)
 
 
@@ -122,16 +128,19 @@ def gradient_boosting_rows(cfg_off: dict, conn=None):
 
 
 def load_frame(cfg: dict, conn, split: str,
-               tickers: list[str] | None = None) -> pd.DataFrame:
+               tickers: list[str] | None = None,
+               events_path: str | None = None) -> pd.DataFrame:
     _, cfg_on = configs(cfg)
     variant = "news_adjusted"
     if split == "holdout":
         lo, hi = H.holdout_window(cfg)
-        events = pd.read_parquet(H.out_path(cfg))
+        events = pd.read_parquet(events_path or H.out_path(cfg))
         frame = build_eval_frame(cfg_on, conn, lo, hi, tickers=tickers,
                                  t0_variant=variant, events=events)
         frame = inside_holdout(frame, lo)
     else:
+        if events_path:
+            raise ValueError("--events applies to --split holdout only")
         lo, hi = split_bounds(cfg_on, split, conn=conn)
         frame = build_eval_frame(cfg_on, conn, lo, hi, tickers=tickers,
                                  t0_variant=variant)
@@ -153,13 +162,16 @@ def tune_cusum_tod(cfg: dict, conn, tickers: list[str] | None = None):
 
 def run(cfg: dict, conn, split: str, out_dir: Path, seeds: list[int],
         tickers: list[str] | None = None,
-        rows: str | None = None) -> dict[str, pd.DataFrame]:
+        rows: str | None = None,
+        events_path: str | None = None) -> dict[str, pd.DataFrame]:
     cfg_off, cfg_on = configs(cfg)
     variant = "news_adjusted"
-    frame = load_frame(cfg, conn, split, tickers)
+    frame = load_frame(cfg, conn, split, tickers, events_path)
+    with_gb = not rows or bool(re.search(rows, "gradient_boosting"))
 
     comp_same, within_same, lead, lead_same, windows, curves = [], [], [], [], [], []
-    for family, model in detectors(cfg_off, cfg_on, seeds, conn=conn):
+    for family, model in detectors(cfg_off, cfg_on, seeds, conn=conn,
+                                   with_gb=with_gb):
         # `rows`: a regex on the row name, to score a subset in a second pass
         # (keep always_quiet in every pass: lift is read against it).
         if rows and not re.search(rows, model.name):
@@ -206,6 +218,10 @@ def main() -> None:
                     help="first N in-universe tickers only (smoke run)")
     ap.add_argument("--rows", default=None,
                     help="regex: score only matching rows (keep always_quiet)")
+    ap.add_argument("--events", default=None,
+                    help="holdout events parquet to use instead of holdout.out "
+                         "(e.g. the sector-defined set from "
+                         "`sector_benchmark --holdout`)")
     ap.add_argument("--tune-cusum-tod", action="store_true",
                     help="tune CUSUM on volume_tod_z on validation and print k, h")
     args = ap.parse_args()
@@ -232,7 +248,8 @@ def main() -> None:
             "SELECT ticker FROM companies WHERE in_universe = 1 "
             "ORDER BY ticker LIMIT ?", (args.limit_tickers,))]
     started = time.time()
-    out = run(cfg, conn, args.split, out_dir, seeds, tickers=tickers, rows=args.rows)
+    out = run(cfg, conn, args.split, out_dir, seeds, tickers=tickers, rows=args.rows,
+              events_path=args.events)
 
     comp = out["comparison_same_hour"]
     lead = out["lead_time_same_hour"].set_index(["baseline", "slice"])

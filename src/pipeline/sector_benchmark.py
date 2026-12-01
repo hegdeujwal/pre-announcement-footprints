@@ -18,8 +18,15 @@ stock with no SIC or no match keeps SPY and is counted. ETF bars are fetched
 with the market collector's yfinance settings into `raw_dir` and cached; they
 never enter `bars`, whose snapshot is frozen.
 
+`--holdout` (paper review round 3) applies the same swap to the post-study
+holdout: every holdout filing that passed every gate but materiality is
+re-measured against its sector ETF, and the result is written as a second
+holdout events file (`eval.sector_benchmark.holdout_out`) that the reviewer
+review reads with `--events`. The original holdout file is never touched.
+
 Usage:
   python -m src.pipeline.sector_benchmark            # fetch (once), measure, report
+  python -m src.pipeline.sector_benchmark --holdout  # sector-defined holdout events
 """
 
 from __future__ import annotations
@@ -152,11 +159,85 @@ def summary(out: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def holdout_events(cfg: dict, conn) -> pd.DataFrame:
+    """The holdout events file with materiality measured against the sector ETF.
+
+    Only the materiality gate changes. A filing excluded by any other gate
+    (items, coverage, no post-t0 bar) keeps its verdict; a filing that reached
+    the materiality test is re-measured with the identical `measure` call and
+    the benchmark swapped, exactly as `run` does for the study's events.
+    """
+    from src.pipeline import holdout as H
+
+    k = knobs(cfg)
+    interval = cfg["market"]["interval"]
+    cut = float(cfg["materiality"]["min_abs_return"])
+    spy = cfg["market"]["benchmark"]
+    events = pd.read_parquet(H.out_path(cfg))
+    comps = dict(conn.execute("SELECT ticker, cik FROM companies WHERE in_universe = 1").fetchall())
+    etf_of = {t: sector_etf(company_sic(cik), k["etf_by_sic_prefix"]) for t, cik in comps.items()}
+    etfs = fetch_etf_bars(cfg, [e for e in etf_of.values() if e])
+    out = events.copy()
+    out["benchmark"] = None
+    measured = out["exclude_reason"].isna() | (out["exclude_reason"] == "immaterial")
+    for ticker, g in out[measured].groupby("ticker"):
+        s = stock_series(conn, ticker, interval)
+        etf = etf_of.get(ticker)
+        bench, name = (etfs[etf], etf) if etf else (stock_series(conn, spy, interval), spy)
+        c2 = copy.deepcopy(cfg)
+        c2["market"]["benchmark"] = name
+        for i, r in g.iterrows():
+            m = measure(c2, {ticker: s, name: bench}, ticker, int(r["t0_utc"]))
+            if m.reason or not m.benchmark_applied:
+                reason, abs_ret, material = m.reason or "no_benchmark", None, 0
+            else:
+                abs_ret = abs(m.adjusted)
+                material = int(abs_ret >= cut)
+                reason = None if material else "immaterial"
+            out.loc[i, ["abs_return", "is_material", "usable", "exclude_reason", "benchmark"]] = [
+                abs_ret, material, int(reason is None), reason, name]
+    if not out["usable"].any():
+        raise SystemExit("sector holdout: no usable event — refusing to write an empty set")
+    return out
+
+
+def holdout_summary(spy: pd.DataFrame, sector: pd.DataFrame) -> pd.DataFrame:
+    a = spy.set_index("event_id")["usable"].astype(bool)
+    b = sector.set_index("event_id")["usable"].astype(bool).reindex(a.index)
+    sched = spy.set_index("event_id")["is_scheduled"].astype(bool)
+    rows = []
+    for name, keep in (("all", a.index == a.index), ("scheduled", sched.to_numpy()),
+                       ("unscheduled", ~sched.to_numpy())):
+        x, y = a[keep], b[keep]
+        rows.append({"slice": name, "usable_spy": int(x.sum()), "usable_sector": int(y.sum()),
+                     "both": int((x & y).sum()), "spy_only": int((x & ~y).sum()),
+                     "sector_only": int((~x & y).sum())})
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
+    import argparse
+
     from src import db
 
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--holdout", action="store_true",
+                    help="write the sector-defined holdout events file instead")
+    args = ap.parse_args()
     cfg = load_config()
     conn = db.get_conn(cfg["paths"]["db"])
+    if args.holdout:
+        from src.pipeline import holdout as H
+        out = holdout_events(cfg, conn)
+        dest = Path(cfg["paths"]["processed"]) / knobs(cfg)["holdout_out"]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        out.to_parquet(dest, index=False)
+        s = holdout_summary(pd.read_parquet(H.out_path(cfg)), out)
+        s.to_csv(dest.with_name("sector_holdout_summary.csv"), index=False)
+        print(s.to_string(index=False))
+        print(f"wrote {dest}")
+        return
     out = run(cfg, conn)
     dest = Path(cfg["paths"]["processed"]) / "reviewer"
     dest.mkdir(parents=True, exist_ok=True)
