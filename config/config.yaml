@@ -93,6 +93,18 @@ results_export:
   - reviewer/news_match.csv
   - reviewer/hourly_daily_ratio.csv
   - reviewer/closing_auction.csv
+  # Paper round 3 (src.baselines.cusum_boundary_check, lift_ci --references,
+  # reviewer_review --events) and the CUSUM zero-tie check (src.eval.cusum_ties).
+  - reviewer/cusum_boundary_test.csv
+  - reviewer/val/lift_ci_calendar.csv
+  - holdout/sector_holdout_summary.csv
+  - reviewer/holdout-sector/budget_curve.csv
+  - reviewer/holdout-sector/comparison_same_hour.csv
+  - reviewer/holdout-sector/lead_time.csv
+  - reviewer/holdout-sector/lead_time_same_hour.csv
+  - reviewer/holdout-sector/lift_ci.csv
+  - reviewer/holdout-sector/within_stock_same_hour.csv
+  - reviewer/holdout/cusum_zero_ties.csv
 
 http:
   # SEC requires a descriptive User-Agent with a contact address, and caps
@@ -1166,6 +1178,15 @@ eval:
   # these budgets (src/eval/budget_curve.py). The headline stays at 2; the
   # sweep passes its budget explicitly and never changes the value above.
   curve_budgets: [0.5, 1, 2, 4, 8]
+  # Paper §6.4 (added 2026-12-01): why CUSUM collapses at budgets 4 and 8 —
+  # share of closing-hour holdout windows scored exactly 0, and the budget
+  # above which only tied zeros are left. Reads saved review outputs only
+  # (src/eval/cusum_ties.py); the holdout is not reopened.
+  cusum_ties:
+    review_dir: reviewer/holdout
+    view: closing_bar
+    detectors: [cusum, cusum_tod]
+    out: reviewer/holdout/cusum_zero_ties.csv
   report_action_distribution: true # guards against a degenerate always-wait detector
   split_by: [scheduled, unscheduled, item_code]
   calibration: [brier, ece]
