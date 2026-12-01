@@ -62,3 +62,6 @@ report/
 
 # local journal-paper drafts (LaTeX source, PDFs), not part of the code
 paper/
+
+# Local verification report and screenshots for the mentor
+verification/
