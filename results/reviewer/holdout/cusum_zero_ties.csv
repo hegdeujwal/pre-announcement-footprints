@@ -1,0 +1,3 @@
+detector,view,n_windows,n_zero,zero_share,n_positive_score,positive_share,n_below_zero,stock_months,tie_budget,budgets_in_tie,threshold_in_tie,lift_in_tie,false_alarms_per_stock_month_in_tie
+cusum,closing_bar,75937,60092,0.7913401898942545,15832,0.20848861556290083,13,4490,3.526057906458797,4;8,0;0,1.0002;1.0002,16.79;16.79
+cusum_tod,closing_bar,75937,63767,0.8397355702753598,12156,0.16008006637080738,14,4490,2.707349665924276,4;8,0;0,0.9984;0.9984,16.79;16.79

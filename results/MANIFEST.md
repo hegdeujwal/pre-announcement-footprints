@@ -28,7 +28,7 @@ Copied from `/home/ujwal/Pros/pre-announcement-footprints/data/processed/` by `s
 | `footprint-net/holdout/comparison_same_hour.csv` | 169,908 | `22c9cecf2a48256609cd934ab70ff2673e4d8314b3872e34b92b3cbf83100be9` |
 | `footprint-net/holdout/within_stock_same_hour.csv` | 10,746 | `9d11505ff34e4ae292744b3e52acbc7a3e738beba65b5c8b39464913e5f376d9` |
 | `footprint-net/holdout/lift_ci.csv` | 10,836 | `b9ce54181452e2b7da5e32dd78f9409b9222bde901942bc2dcfeb0e821d5f85f` |
-| `footprint-net/holdout/holdout_opened.json` | 1,446 | `0b7e24ec8da559ec9e2c8538453d806693a1be214b45029ae5d11b73ed77d623` |
+| `footprint-net/holdout/holdout_opened.json` | 1,615 | `b60821d0ceb72ae5f7dab8c6f2180ca33c541fc3ada9068e58fec0baec993ab0` |
 | `similar-cases/similar_cases.csv` | 1,755,226 | `8d8d7c619a59dc61c6fc2deb06f5018b44c1a7892db296f08eaf2a2751ad2929` |
 | `discovery/val/earnings_leak.csv` | 14,593 | `a93e0059451687123c0b65b9d3c113f34e5e2ec0a54ba8551586a3994cf8f766` |
 | `discovery/val/by_item.csv` | 12,509 | `41fec27ac1cceebd19c2e072b51b3c3337e103210ca9618750f68b0c0aa220c1` |
@@ -64,10 +64,11 @@ Copied from `/home/ujwal/Pros/pre-announcement-footprints/data/processed/` by `s
 | `reviewer/closing_auction.csv` | 1,120 | `41f38e3ee7e093879dd8e8ee91bb204ed07640e828e1795b3628cf436b3da2d2` |
 | `reviewer/cusum_boundary_test.csv` | 7,918 | `6893a61f071735c64ef67d40f4509ba46b91aff5827c2e4d38574d249809816f` |
 | `reviewer/val/lift_ci_calendar.csv` | 8,258 | `360b2f3c1fe48bfcda0ede07c428aca9120d65cf72ca5b81042e081ceebd5dca` |
-| `reviewer/sector_holdout_summary.csv` | 142 | `4429f3827ebd0350bfc410061e90bfd2060ff95c774431ef9ca53049c3a3145b` |
+| `holdout/sector_holdout_summary.csv` | 142 | `4429f3827ebd0350bfc410061e90bfd2060ff95c774431ef9ca53049c3a3145b` |
 | `reviewer/holdout-sector/budget_curve.csv` | 109,412 | `f18422cf9fe4c374eb7dee80e4a17963790d7507116314b531d222b097a5e3b7` |
 | `reviewer/holdout-sector/comparison_same_hour.csv` | 121,944 | `54db56e6605867598d53289132b448ab383a9ac0260ae38733f553cf523f356e` |
 | `reviewer/holdout-sector/lead_time.csv` | 6,763 | `4f54785c5ceacd57787bd98cb69f4f8d5a2b2ed26bc12a160ca5b420106ac85d` |
 | `reviewer/holdout-sector/lead_time_same_hour.csv` | 6,529 | `424b6bc38fe310691c6d2f6fbc034ea8116e62e9ecd623ef0096b7bdbed54faf` |
 | `reviewer/holdout-sector/lift_ci.csv` | 8,569 | `90a3bc0f0192348560c9514dfc58802fb5958081678058cd07af5065c8acdedc` |
 | `reviewer/holdout-sector/within_stock_same_hour.csv` | 8,258 | `e81e5f468eb8d0b324ffd355cda847057d3cc0f26ca93fb97e582a3fbd76ac69` |
+| `reviewer/holdout/cusum_zero_ties.csv` | 465 | `b51b231be8fa484bbe2b67c6cfd211d7692d3ea4b0188127bdc5350781119bf0` |
