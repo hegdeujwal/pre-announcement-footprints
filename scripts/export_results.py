@@ -50,7 +50,7 @@ def export(cfg: dict) -> list[tuple[str, int, str]]:
     lines = ["# Results — committed copies of the final tables", "",
              "Copied from `" + cfg["paths"]["processed"] + "/` by "
              "`scripts/export_results.py`. The dashboard reads these first. "
-             "Regenerate them with the commands in `README.md`, never by "
+             "Regenerate them with the commands in `SOURCES.md`, never by "
              "editing a copy here.", "",
              "| file | bytes | sha256 |", "|---|---|---|"]
     lines += [f"| `{n}` | {size:,} | `{digest}` |" for n, size, digest in done]

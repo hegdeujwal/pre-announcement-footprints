@@ -1,6 +1,6 @@
 # Results — committed copies of the final tables
 
-Copied from `/home/ujwal/Pros/pre-announcement-footprints/data/processed/` by `scripts/export_results.py`. The dashboard reads these first. Regenerate them with the commands in `README.md`, never by editing a copy here.
+Copied from `/home/ujwal/Pros/pre-announcement-footprints/data/processed/` by `scripts/export_results.py`. The dashboard reads these first. Regenerate them with the commands in `SOURCES.md`, never by editing a copy here.
 
 | file | bytes | sha256 |
 |---|---|---|

@@ -165,6 +165,8 @@ night's alerts and grades, which the scheduled monitor commits.
 To refresh `results/` after rebuilding a table: `python scripts/export_results.py`
 copies the files listed under `results_export` in `config/config.yaml` and
 writes their checksums to `results/MANIFEST.md`.
+`results/SOURCES.md` maps each number in the paper to the file that holds it
+and the command that writes it.
 
 ## Running the collectors
 
