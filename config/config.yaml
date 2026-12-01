@@ -87,6 +87,12 @@ results_export:
   - reviewer/live_vs_chance_paper.csv
   - reviewer/live_vs_chance_full.csv
   - reviewer/ticker_match_summary.csv
+  # Paper fact checks, round 2 (src.pipeline.paper_checks): split dates, news-
+  # match rate, hourly-to-daily volume, closing-auction test.
+  - reviewer/split_boundaries.csv
+  - reviewer/news_match.csv
+  - reviewer/hourly_daily_ratio.csv
+  - reviewer/closing_auction.csv
 
 http:
   # SEC requires a descriptive User-Agent with a contact address, and caps
@@ -1335,6 +1341,37 @@ eval:
     bootstrap: 2000
     seed: 0
     ci: 0.95
+  # Paper fact checks, round 2 (src/pipeline/paper_checks.py, added 2026-12-01).
+  # Study window only, in-universe stocks, frozen snapshot. Writes four CSVs
+  # under processed/<out_dir>: split boundaries, news-match rate, the hourly-
+  # to-daily volume ratio, and the closing-auction test.
+  paper_checks:
+    out_dir: reviewer
+    # Bars in a full regular session (six hourly bars + the 15:30 half hour).
+    # Day-type comparisons use full sessions only, so half days and sessions
+    # the vendor served incomplete cannot pass for a rebalance effect.
+    full_session_bars: 7
+    last_bar_et: "15:30"
+    # Index-rebalance days: the closing auction is several times its usual
+    # size, so if the vendor's 15:30 bar held the auction its share of daily
+    # volume would jump. S&P quarterly rebalances (third Friday; June 2026
+    # moved to Thursday the 18th, Juneteenth) and the Russell reconstitution.
+    rebalance_days:
+      "2025-09-19": S&P quarterly rebalance
+      "2025-12-19": S&P quarterly rebalance
+      "2026-03-20": S&P quarterly rebalance
+      "2026-06-18": S&P quarterly rebalance
+      "2026-06-26": Russell reconstitution
+    # An exchange-published closing-auction total to set the measured gap
+    # against. Covers ALL Nasdaq-listed securities, so the universe's share
+    # of it must be smaller.
+    published_auction:
+      date: "2026-06-26"
+      exchange: Nasdaq
+      shares: 4594880616
+      source: "Nasdaq press release, 26 June 2026: 'Record Trading Volume on the Nasdaq Closing Cross During the June 2026 Russell US Indexes Reconstitution'"
+      # Ordinary sessions just before, as the baseline for the jump.
+      baseline_days: ["2026-06-23", "2026-06-24", "2026-06-25"]
 
 split:
   train: 0.70
