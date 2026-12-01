@@ -62,3 +62,12 @@ Copied from `/home/ujwal/Pros/pre-announcement-footprints/data/processed/` by `s
 | `reviewer/news_match.csv` | 297 | `07a771bc6f33d292b5e51842af2a741f528c31d9a3ed312802edb32a82aa8fd2` |
 | `reviewer/hourly_daily_ratio.csv` | 292 | `5f66ee41a28f3ec16def14f593900b5ad36e4fe4c0280e2d1d19656b6155a929` |
 | `reviewer/closing_auction.csv` | 1,120 | `41f38e3ee7e093879dd8e8ee91bb204ed07640e828e1795b3628cf436b3da2d2` |
+| `reviewer/cusum_boundary_test.csv` | 7,918 | `6893a61f071735c64ef67d40f4509ba46b91aff5827c2e4d38574d249809816f` |
+| `reviewer/val/lift_ci_calendar.csv` | 8,258 | `360b2f3c1fe48bfcda0ede07c428aca9120d65cf72ca5b81042e081ceebd5dca` |
+| `reviewer/sector_holdout_summary.csv` | 142 | `4429f3827ebd0350bfc410061e90bfd2060ff95c774431ef9ca53049c3a3145b` |
+| `reviewer/holdout-sector/budget_curve.csv` | 109,412 | `f18422cf9fe4c374eb7dee80e4a17963790d7507116314b531d222b097a5e3b7` |
+| `reviewer/holdout-sector/comparison_same_hour.csv` | 121,944 | `54db56e6605867598d53289132b448ab383a9ac0260ae38733f553cf523f356e` |
+| `reviewer/holdout-sector/lead_time.csv` | 6,763 | `4f54785c5ceacd57787bd98cb69f4f8d5a2b2ed26bc12a160ca5b420106ac85d` |
+| `reviewer/holdout-sector/lead_time_same_hour.csv` | 6,529 | `424b6bc38fe310691c6d2f6fbc034ea8116e62e9ecd623ef0096b7bdbed54faf` |
+| `reviewer/holdout-sector/lift_ci.csv` | 8,569 | `90a3bc0f0192348560c9514dfc58802fb5958081678058cd07af5065c8acdedc` |
+| `reviewer/holdout-sector/within_stock_same_hour.csv` | 8,258 | `e81e5f468eb8d0b324ffd355cda847057d3cc0f26ca93fb97e582a3fbd76ac69` |
