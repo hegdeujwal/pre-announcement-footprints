@@ -1,0 +1,8 @@
+view,day,kind,stock_sessions,hourly_to_daily,last_bar_to_daily,note,gap_increase_shares,last_bar_increase_shares,published_cross_shares,gap_increase_to_published
+median share of daily volume,ordinary full sessions,baseline,329497,0.7932,0.1829,,,,,
+median share of daily volume,2025-09-19,rebalance,1482,0.4613,0.1142,S&P quarterly rebalance,,,,
+median share of daily volume,2025-12-19,rebalance,1488,0.3994,0.0998,S&P quarterly rebalance,,,,
+median share of daily volume,2026-03-20,rebalance,1492,0.4816,0.1222,S&P quarterly rebalance,,,,
+median share of daily volume,2026-06-18,rebalance,1497,0.5109,0.1239,S&P quarterly rebalance,,,,
+median share of daily volume,2026-06-26,rebalance,1499,0.5015,0.1482,Russell reconstitution,,,,
+"Nasdaq-listed universe stocks, total shares",2026-06-26,published auction,586,,,"baseline = mean of 2026-06-23, 2026-06-24, 2026-06-25; published total covers all Nasdaq-listed securities. Source: Nasdaq press release, 26 June 2026: 'Record Trading Volume on the Nasdaq Closing Cross During the June 2026 Russell US Indexes Reconstitution'",2529570904.0,279183283.0,4594880616.0,0.5505

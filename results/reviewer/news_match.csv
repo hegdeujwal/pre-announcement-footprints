@@ -1,0 +1,5 @@
+population,kind,n,matched,median_gap_h,match_rate,lookback_h
+in-universe filings (lookback chosen on),all,16842,8659,1.02,0.5141,3
+usable material events,all,6778,4399,1.19,0.649,3
+usable material events,scheduled,3592,3004,1.34,0.8363,3
+usable material events,unscheduled,3186,1395,0.92,0.4379,3

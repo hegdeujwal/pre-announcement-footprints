@@ -58,3 +58,7 @@ Copied from `/home/ujwal/Pros/pre-announcement-footprints/data/processed/` by `s
 | `reviewer/live_vs_chance_paper.csv` | 4,095 | `8978189b3f984a45533d89da427e198f5d8a94a580cc520b3d1bcee5d52462e2` |
 | `reviewer/live_vs_chance_full.csv` | 4,109 | `91a7ca85a8fc168ababae901a3338e5bb6fa147736d5e5a14f41dae9ad89ca4d` |
 | `reviewer/ticker_match_summary.csv` | 115 | `e55638270a53922657819e935c0e6e090a5212eb96f36c50ddb9cbd0d3520021` |
+| `reviewer/split_boundaries.csv` | 321 | `cf1f65d0a764daf93a67ff2f34a73e53a0fad82f83fac70ba1fba98e95178a64` |
+| `reviewer/news_match.csv` | 297 | `07a771bc6f33d292b5e51842af2a741f528c31d9a3ed312802edb32a82aa8fd2` |
+| `reviewer/hourly_daily_ratio.csv` | 292 | `5f66ee41a28f3ec16def14f593900b5ad36e4fe4c0280e2d1d19656b6155a929` |
+| `reviewer/closing_auction.csv` | 1,120 | `41f38e3ee7e093879dd8e8ee91bb204ed07640e828e1795b3628cf436b3da2d2` |
