@@ -24,7 +24,7 @@ def test_a_second_opening_is_refused_without_reopen(tmp_path):
 def test_reopening_keeps_the_whole_history(tmp_path):
     open_holdout(tmp_path, "first", reopen=False)
     open_holdout(tmp_path, "second, because X", reopen=True)
-    rec = json.loads((tmp_path / OPENED).read_text())
+    rec = json.loads((tmp_path / OPENED).read_text(encoding="utf-8"))
     assert [h["reason"] for h in rec["history"]] == ["first", "second, because X"]
     assert rec["reason"] == "second, because X"
 

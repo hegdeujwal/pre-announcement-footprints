@@ -164,7 +164,7 @@ def test_no_detector_feature_or_label_code_reads_summaries():
     root = Path(__file__).resolve().parents[1] / "src"
     for pkg in ("pipeline", "baselines", "eval", "collectors"):
         for f in (root / pkg).rglob("*.py"):
-            src = f.read_text()
+            src = f.read_text(encoding="utf-8")
             assert "live.summaries" not in src, f
             assert "live import summaries" not in src, f
 

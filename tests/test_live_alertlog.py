@@ -233,7 +233,7 @@ def test_exporting_a_shorter_log_is_refused(conn, tmp_path):
         export_csv(conn, path)
 
     # ...and the file on record is untouched.
-    assert sum(1 for _ in path.open()) - 1 == 6
+    assert sum(1 for _ in path.open(encoding="utf-8")) - 1 == 6
 
 
 def test_a_first_export_is_not_a_shrink(conn, tmp_path):

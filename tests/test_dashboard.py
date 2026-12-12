@@ -402,7 +402,7 @@ def test_a_fresh_clone_has_the_final_results_committed():
 
     cfg = load_config()
     root = Path(__file__).resolve().parents[1] / cfg["paths"]["results"]
-    manifest = (root / "MANIFEST.md").read_text()
+    manifest = (root / "MANIFEST.md").read_text(encoding="utf-8")
     for name in cfg["results_export"]:
         body = (root / name).read_bytes()
         assert hashlib.sha256(body).hexdigest() in manifest, name

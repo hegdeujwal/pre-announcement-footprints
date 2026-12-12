@@ -146,7 +146,7 @@ def show_list(cfg) -> None:
             print(f"  {name:20s} {'—':>10}  (not generated yet: {path})")
             continue
         n = (len(pd.read_parquet(path)) if kind == "parquet"
-             else sum(1 for _ in open(path)) - 1)
+             else sum(1 for _ in open(path, encoding="utf-8")) - 1)
         print(f"  {name:20s} {n:>10,}  {WHAT_IT_IS.get(name, '')}")
 
     print("\nBrowse any of them:  python scripts/browse.py <name> --detail")
@@ -194,7 +194,7 @@ def main() -> None:
         show_list(cfg)
         return
 
-    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     if args.offset is not None:
         offset = args.offset
     elif args.next:
@@ -235,7 +235,7 @@ def main() -> None:
 
     STATE.parent.mkdir(parents=True, exist_ok=True)
     state[args.dataset] = shown_to
-    STATE.write_text(json.dumps(state))
+    STATE.write_text(json.dumps(state), encoding="utf-8")
     if shown_to < total:
         print(f"\n… {total - shown_to:,} more. Next page:  "
               f"python scripts/browse.py {args.dataset} --next"

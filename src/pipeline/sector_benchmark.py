@@ -63,7 +63,7 @@ def company_sic(cik: str, raw_root: str = "data/raw/edgar/data.sec.gov/submissio
     path = Path(raw_root) / f"CIK{int(cik):010d}.json"
     if not path.exists():
         return None
-    return str(json.loads(path.read_text()).get("sic") or "") or None
+    return str(json.loads(path.read_text(encoding="utf-8")).get("sic") or "") or None
 
 
 def fetch_etf_bars(cfg: dict, etfs: list[str]) -> dict[str, BarSeries]:

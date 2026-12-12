@@ -177,7 +177,7 @@ def p6() -> None:
     print(f"Summaries saved on this machine: {len(saved)} "
           f"(in {cfg['live']['summaries']['dir']}/)")
     if saved:
-        rec = json.loads(saved[0].read_text())
+        rec = json.loads(saved[0].read_text(encoding="utf-8"))
         print(f"\nExample — {rec['accession_no']} ({rec.get('ticker')}, items "
               f"{', '.join(rec['items'])}), model {rec['model']}:\n")
         print(rec["summary"])

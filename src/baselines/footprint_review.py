@@ -103,14 +103,14 @@ def open_holdout(out_dir: Path, reason: str | None, reopen: bool) -> None:
         raise SystemExit("--split holdout needs --reason: the holdout is opened "
                          "once, and the reason is recorded")
     if marker.exists() and not reopen:
-        prev = json.loads(marker.read_text())
+        prev = json.loads(marker.read_text(encoding="utf-8"))
         raise SystemExit(f"the holdout was already opened at {prev['opened_at']} "
                          f"({prev['reason']!r}). Pass --reopen only if you mean "
                          f"to spend it again, and say why in --reason")
     out_dir.mkdir(parents=True, exist_ok=True)
-    history = json.loads(marker.read_text())["history"] if marker.exists() else []
+    history = json.loads(marker.read_text(encoding="utf-8"))["history"] if marker.exists() else []
     entry = {"opened_at": ts_to_iso(utc_now_ts()), "reason": reason}
-    marker.write_text(json.dumps({**entry, "history": history + [entry]}, indent=2))
+    marker.write_text(json.dumps({**entry, "history": history + [entry]}, indent=2), encoding="utf-8")
 
 
 def run(cfg: dict, conn, split: str, out_dir: Path, seeds: list[int],
