@@ -60,14 +60,14 @@ def load(cfg: dict, accession_no: str) -> dict | None:
     path = summary_path(cfg, accession_no)
     if not path.exists():
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text())
 
 
 def _save(path: Path, record: dict) -> None:
     """Atomically, so a crash mid-write never leaves half a summary."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.part")
-    tmp.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    tmp.write_text(json.dumps(record, indent=2))
     os.replace(tmp, path)
 
 

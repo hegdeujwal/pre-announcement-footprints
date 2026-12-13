@@ -165,7 +165,7 @@ def save_run(run_dir: Path, model, manifest: dict) -> dict:
     weights = run_dir / "model.pt"
     torch.save(model.state_dict(), weights)
     manifest = {**manifest, "model_sha256": sha256(weights)}
-    (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True))
     return manifest
 
 
@@ -173,7 +173,7 @@ def load_run(run_dir: Path, cfg: dict):
     """(model, manifest). Refuses weights whose checksum or inputs have moved."""
     import torch
     run_dir = Path(run_dir)
-    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((run_dir / "manifest.json").read_text())
     weights = run_dir / "model.pt"
     if sha256(weights) != manifest["model_sha256"]:
         raise ValueError(f"{run_dir}: model.pt does not match its manifest checksum")

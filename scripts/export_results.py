@@ -54,7 +54,7 @@ def export(cfg: dict) -> list[tuple[str, int, str]]:
              "editing a copy here.", "",
              "| file | bytes | sha256 |", "|---|---|---|"]
     lines += [f"| `{n}` | {size:,} | `{digest}` |" for n, size, digest in done]
-    (dst_root / "MANIFEST.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (dst_root / "MANIFEST.md").write_text("\n".join(lines) + "\n")
     return done
 
 

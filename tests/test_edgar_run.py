@@ -398,7 +398,7 @@ def test_the_main_guard_is_the_last_thing_in_every_collector():
 
     for name in ("edgar", "market", "news"):
         path = Path("src/collectors") / f"{name}.py"
-        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        lines = [ln for ln in path.read_text().splitlines() if ln.strip()]
         assert lines[-2:] == ['if __name__ == "__main__":', "    main()"], (
             f"{path} must end with the __main__ guard — anything defined "
             f"below it does not exist when main() runs")

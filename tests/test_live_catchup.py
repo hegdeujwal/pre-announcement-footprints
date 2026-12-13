@@ -137,8 +137,8 @@ def test_a_corrupted_csv_fails_verification_after_import(cfg, conn, tmp_path):
     append(conn, [make(offset=i) for i in range(4)])
     out = tmp_path / "alerts.csv"
     export_csv(conn, out)
-    text = out.read_text(encoding="utf-8").replace("3.0", "99.0", 1)
-    out.write_text(text, encoding="utf-8")
+    text = out.read_text().replace("3.0", "99.0", 1)
+    out.write_text(text)
 
     fresh = db.get_conn(tmp_path / "rebuilt.db")
     import_csv(fresh, out)

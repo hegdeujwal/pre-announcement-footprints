@@ -135,7 +135,7 @@ def test_negatives_match_the_positives_bar_of_session_mix(cfg):
 
 def test_a_tiny_run_trains_saves_and_scores(cfg, trained):
     f, data, runs = trained
-    manifest = json.loads((runs / "ft" / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((runs / "ft" / "manifest.json").read_text())
     assert manifest["stage"] == "finetune" and manifest["init"] == "pretrained"
     assert manifest["n_pos"] > 0 and manifest["n_neg"] == 3 * manifest["n_pos"]
     det = F.FootprintDetector(cfg, runs / "ft")
